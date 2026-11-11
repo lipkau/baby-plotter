@@ -25,10 +25,15 @@ export function metricValue(entry: Entry, metric: Metric): number | null {
 }
 
 /** Weight inputs accept kg or grams: nobody weighs 250 kg, no baby weighs 250 g. */
+export function isGrams(raw: string): boolean {
+  const v = parseDecimal(raw);
+  return v !== null && v >= 250;
+}
+
 export function parseWeightKg(raw: string): number | null {
   const v = parseDecimal(raw);
   if (v === null) return null;
-  return v >= 250 ? v / 1000 : v;
+  return isGrams(raw) ? v / 1000 : v;
 }
 
 /** Accepts both "3.45" and "3,45". */

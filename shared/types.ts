@@ -30,12 +30,6 @@ export interface Entry {
 
 export type EntryInput = Omit<Entry, "id">;
 
-export const METRIC_FIELD = {
-  weight: "weightKg",
-  length: "lengthCm",
-  head: "headCm",
-} as const satisfies Record<Metric, keyof Entry>;
-
 export interface BabyBuddyChild {
   id: number;
   name: string;

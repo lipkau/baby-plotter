@@ -2,8 +2,8 @@ import { type FormEvent, useId, useMemo, useState } from "react";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
 import { RequestError, useDeleteEntry, useSaveEntry } from "../api.ts";
 import { formatPercentile, REFERENCE_SETS, type ReferenceSetId, score } from "../growth/reference.ts";
-import { ageDays, formatAge, isPreterm, todayIso } from "../lib/age.ts";
-import { formatNumber, METRIC_INFO, METRICS, parseDecimal, parseWeightKg } from "../lib/format.ts";
+import { ageDays, formatAgeOn, isPreterm, todayIso } from "../lib/age.ts";
+import { formatNumber, isGrams, METRIC_INFO, METRICS, parseDecimal, parseWeightKg } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
 import { useSetting } from "../lib/settings.ts";
 import { Field, KidDot } from "./ui.tsx";
@@ -32,7 +32,8 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
   const [set] = useSetting<ReferenceSetId>("reference", "who", ["who", "de"]);
   const save = useSaveEntry();
   const remove = useDeleteEntry();
-  const issues = save.error instanceof RequestError ? save.error.issues : {};
+  const [unparsed, setUnparsed] = useState<Partial<Record<string, string>>>({});
+  const issues = { ...(save.error instanceof RequestError ? save.error.issues : {}), ...unparsed };
   const kid = kids.find((k) => k.id === kidId);
 
   const parsed: Record<Metric, number | null> = {
@@ -53,7 +54,7 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
     const v = parsed[metric];
     if (!kid || !validDate || v === null || v <= 0) return metric === "weight" ? "kg or grams" : undefined;
     const parts: string[] = [];
-    if (metric === "weight" && values.weight.trim() && Number(values.weight.replace(",", ".")) >= 250) {
+    if (metric === "weight" && isGrams(values.weight)) {
       parts.push(`${formatNumber("weight", v)} kg`);
     }
     const basis = preterm ? (["corrected", "actual"] as const) : (["actual"] as const);
@@ -67,6 +68,15 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!kid) return;
+    // Text that is not a number would otherwise be sent as "no value" and silently dropped.
+    const invalid = Object.fromEntries(
+      METRICS.filter((m) => values[m].trim() && parsed[m] === null).map((m) => [
+        METRIC_INFO[m].field,
+        `Enter a number in ${METRIC_INFO[m].unit}${m === "weight" ? " or grams" : ""}, e.g. ${m === "weight" ? "3.45" : "51.5"}`,
+      ]),
+    );
+    setUnparsed(invalid);
+    if (Object.keys(invalid).length) return;
     save.mutate(
       {
         id: editing?.id,
@@ -107,9 +117,7 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
           htmlFor={`${id}-date`}
           error={issues.date}
           hint={
-            validDate && date >= kid.birthDate
-              ? `${kid.name} was ${formatAge(ageDays(kid, date, "actual"))} old`
-              : undefined
+            validDate && date >= kid.birthDate ? `${kid.name} was ${formatAgeOn(kid, date, "actual")} old` : undefined
           }
         >
           <input

@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import type { Entry, Kid } from "../../../shared/types.ts";
 import { useOpenDialog } from "../dialogs.tsx";
 import { formatPercentile, type ReferenceSetId, score } from "../growth/reference.ts";
-import { type AgeBasis, ageDays, formatAge, formatDate, isPreterm } from "../lib/age.ts";
+import { type AgeBasis, ageDays, formatAgeOn, formatDate, isPreterm } from "../lib/age.ts";
 import { formatNumber, METRIC_INFO, METRICS, metricValue } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
 import { Icon, KidDot } from "./ui.tsx";
@@ -65,9 +65,9 @@ export function EntryTable({ kids, entries, set, basis, showAge, limit, emptyTex
                 <td className="nowrap">{formatDate(e.date)}</td>
                 {showAge && (
                   <td className="nowrap subtle">
-                    {formatAge(ageDays(kid, e.date, "actual"))}
+                    {formatAgeOn(kid, e.date, "actual")}
                     {isPreterm(kid) && (
-                      <span className="age-corrected"> ({formatAge(ageDays(kid, e.date, "corrected"))} corr.)</span>
+                      <span className="age-corrected"> ({formatAgeOn(kid, e.date, "corrected")} corr.)</span>
                     )}
                   </td>
                 )}

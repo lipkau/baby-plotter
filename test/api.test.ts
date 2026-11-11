@@ -36,6 +36,16 @@ describe("kids", () => {
     expect(body.issues.find((i: { path: string }) => i.path === "birthDate").message).toBe("Enter a valid date");
   });
 
+  it("refuses bodies that are not JSON, so cross-site forms cannot post", async () => {
+    const res = await app.request("/api/kids", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify(twin),
+    });
+    expect(res.status).toBe(415);
+    expect(await (await app.request("/api/kids")).json()).toEqual([]);
+  });
+
   it("rejects implausible due dates", async () => {
     const res = await app.request("/api/kids", json("POST", { ...twin, dueDate: "2026-09-01" }));
     expect(res.status).toBe(422);
@@ -94,7 +104,7 @@ describe("Baby Buddy import", () => {
       next: "http://bb.example/api/weight/?limit=500&offset=1",
     },
     "/api/weight/?offset=1": {
-      results: [{ child: 7, weight: 2610, date: "2026-04-05", notes: "", tags: ["U3"] }],
+      results: [{ child: 7, weight: 2610, date: "2026-04-05", notes: "x".repeat(600), tags: ["U3"] }],
       next: null,
     },
     "/api/height/": { results: [{ child: 7, height: 47.5, date: "2026-04-05", tags: [] }], next: null },
@@ -134,7 +144,7 @@ describe("Baby Buddy import", () => {
     const entries = await (await app.request("/api/entries")).json();
     expect(entries).toMatchObject([
       { date: "2026-03-02", weightKg: 1.89, event: null },
-      { date: "2026-04-05", weightKg: 2.61, lengthCm: 47.5, event: "U3" },
+      { date: "2026-04-05", weightKg: 2.61, lengthCm: 47.5, event: "U3", note: "x".repeat(500) },
     ]);
 
     const again = await (

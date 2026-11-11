@@ -58,7 +58,6 @@ export function createRepo(db: Db) {
     earliestEntry: db.prepare("SELECT MIN(date) AS date FROM entries WHERE kid_id = ?"),
     listEntries: db.prepare("SELECT * FROM entries ORDER BY date, id"),
     listKidEntries: db.prepare("SELECT * FROM entries WHERE kid_id = ? ORDER BY date, id"),
-    getEntry: db.prepare("SELECT * FROM entries WHERE id = ?"),
     findEntry: db.prepare("SELECT * FROM entries WHERE kid_id = ? AND date = ? ORDER BY id LIMIT 1"),
     insertEntry: db.prepare(
       `INSERT INTO entries (kid_id, date, event, weight_kg, length_cm, head_cm, note)
@@ -98,10 +97,6 @@ export function createRepo(db: Db) {
 
     listEntries: (kidId?: number) =>
       ((kidId === undefined ? q.listEntries.all() : q.listKidEntries.all(kidId)) as unknown as EntryRow[]).map(toEntry),
-    getEntry: (id: number) => {
-      const row = q.getEntry.get(id) as EntryRow | undefined;
-      return row ? toEntry(row) : null;
-    },
     findEntryOn: (kidId: number, date: string) => {
       const row = q.findEntry.get(kidId, date) as EntryRow | undefined;
       return row ? toEntry(row) : null;

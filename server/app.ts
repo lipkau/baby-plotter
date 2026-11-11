@@ -15,9 +15,15 @@ export interface AppOptions {
   auth?: { username: string; password: string };
 }
 
-const fail = (c: Context, status: 400 | 404 | 422 | 502, body: ApiError) => c.json(body, status);
+const fail = (c: Context, status: 400 | 404 | 415 | 422 | 502, body: ApiError) => c.json(body, status);
 
 async function parse<T>(c: Context, schema: ZodType<T>): Promise<{ data: T } | { response: Response }> {
+  // Cross-site forms can only send form or text/plain bodies, and cross-site scripts need a CORS
+  // preflight for JSON, which this API never grants. Requiring JSON therefore blocks CSRF, and
+  // unlike an Origin check it keeps working behind a TLS-terminating reverse proxy.
+  if (!/^application\/json\b/i.test(c.req.header("content-type") ?? "")) {
+    return { response: fail(c, 415, { error: "Send the request body as JSON (Content-Type: application/json)" }) };
+  }
   const json = await c.req.json().catch(() => undefined);
   if (json === undefined) return { response: fail(c, 400, { error: "Request body must be JSON" }) };
   const result = schema.safeParse(json);

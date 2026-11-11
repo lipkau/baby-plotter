@@ -7,9 +7,12 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# Only pull requests cancel superseded runs. Pushes each get their own group, so a deploy waiting
+# for the NAS runner never holds back the checks and image of later merges; the deploy job
+# serializes itself below.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -73,7 +76,7 @@ jobs:
   deploy:
     name: Deploy to NAS
     needs: image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     # A self-hosted runner on the NAS with this label; see "Deploy" in the README.
     runs-on: [self-hosted, baby-plotter-deploy]
     permissions:
@@ -116,10 +119,13 @@ jobs:
         run: |
           for _ in $(seq 1 45); do
             status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER_ID")
-            case "$status" in
-              healthy) echo "Running $(docker inspect -f '{{.Config.Image}} ({{.Image}})' "$CONTAINER_ID")"; exit 0 ;;
-              unhealthy) break ;;
-            esac
+            state=$(docker inspect -f '{{.State.Status}}' "$CONTAINER_ID")
+            # Without a health check (e.g. `healthcheck: disable`), running is as good as it gets.
+            if [ "$status" = healthy ] || { [ "$status" = none ] && [ "$state" = running ]; }; then
+              echo "Running $(docker inspect -f '{{.Config.Image}} ({{.Image}})' "$CONTAINER_ID")"
+              exit 0
+            fi
+            if [ "$status" = unhealthy ] || [ "$state" = exited ]; then break; fi
             sleep 2
           done
           echo "::error::$SERVICE did not become healthy (last status: $status)."

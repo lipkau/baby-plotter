@@ -267,11 +267,6 @@ export function sourcesInRange(set: ReferenceSetId, metric: Metric, sex: Sex, fr
   return [...new Set(ids)];
 }
 
-export function coverage(set: ReferenceSetId, metric: Metric, sex: Sex): [number, number] {
-  const segs = segments(set, metric, sex);
-  return [segs[0].from, segs[segs.length - 1].to];
-}
-
 export function formatPercentile(p: number): string {
   if (p < 0.1) return "<P0.1";
   if (p > 99.9) return ">P99.9";

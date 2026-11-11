@@ -8,9 +8,9 @@ import { useOpenDialog } from "../dialogs.tsx";
 import { formatPercentile, REFERENCE_SETS, type Score, SOURCES, sourcesInRange } from "../growth/reference.ts";
 import {
   type AgeBasis,
-  ageDays,
   daysEarly,
   formatAge,
+  formatAgeOn,
   formatDate,
   formatGestationalAge,
   gestationalAgeDays,
@@ -83,8 +83,8 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
           </button>
         </div>
         <p className="subtle">
-          {kid.sex === "female" ? "Girl" : "Boy"}, {formatAge(ageDays(kid, today, "actual"))} old
-          {hasCorrection && `, ${formatAge(ageDays(kid, today, "corrected"))} corrected`}
+          {kid.sex === "female" ? "Girl" : "Boy"}, {formatAgeOn(kid, today, "actual")} old
+          {hasCorrection && `, ${formatAgeOn(kid, today, "corrected")} corrected`}
         </p>
       </section>
 
@@ -253,8 +253,8 @@ export function PointTooltip({
         {entry.event && `, ${entry.event}`}
       </p>
       <p className="tt-line tt-muted">
-        {formatAge(ageDays(kid, entry.date, "actual"))} old
-        {hasCorrection && `, ${formatAge(ageDays(kid, entry.date, "corrected"))} corrected`}
+        {formatAgeOn(kid, entry.date, "actual")} old
+        {hasCorrection && `, ${formatAgeOn(kid, entry.date, "corrected")} corrected`}
       </p>
     </>
   );

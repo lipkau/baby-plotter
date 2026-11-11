@@ -131,13 +131,17 @@ export function GrowthChart(props: Props) {
 
   const yOf = useCallback((p: PlotPoint) => (mode === "value" ? p.value : (p.score?.z ?? null)), [mode]);
 
+  // Depend on the reference's fields: callers pass a fresh object on every render.
+  const refSet = reference?.set;
+  const refSex = reference?.sex;
+  const [lo, hi] = domain;
   const curves = useMemo(() => {
-    if (mode !== "value" || !reference) return [];
+    if (mode !== "value" || !refSet || !refSex) return [];
     return percentiles.map((p) => ({
       p,
-      segments: percentileCurve(reference.set, metric, reference.sex, normalQuantile(p / 100), domain[0], domain[1]),
+      segments: percentileCurve(refSet, metric, refSex, normalQuantile(p / 100), lo, hi),
     }));
-  }, [mode, reference, percentiles, metric, domain]);
+  }, [mode, refSet, refSex, percentiles, metric, lo, hi]);
 
   // Points that have a value in the current mode, with that value resolved once.
   const plotted = useMemo(

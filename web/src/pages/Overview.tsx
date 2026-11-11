@@ -7,7 +7,7 @@ import { type ChartSeries, GrowthChart } from "../components/GrowthChart.tsx";
 import { Control, Icon, KidDot, LineKey, Segmented } from "../components/ui.tsx";
 import { useOpenDialog } from "../dialogs.tsx";
 import { formatPercentile, normalCdf, REFERENCE_SETS, SOURCES, sourcesInRange } from "../growth/reference.ts";
-import { type AgeBasis, ageDays, formatAge, isPreterm, todayIso } from "../lib/age.ts";
+import { type AgeBasis, formatAgeOn, isPreterm, todayIso } from "../lib/age.ts";
 import { formatValue, formatZ, METRIC_INFO, METRICS, metricValue } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
 import { interpolate, kidPoints, latest, type PlotPoint, xDomain } from "../lib/series.ts";
@@ -129,8 +129,8 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
                       {k.name}
                     </Link>
                     <span className="subtle">
-                      {formatAge(ageDays(k, today, "actual"))}
-                      {corrected && `, ${formatAge(ageDays(k, today, "corrected"))} corrected`}
+                      {formatAgeOn(k, today, "actual")}
+                      {corrected && `, ${formatAgeOn(k, today, "corrected")} corrected`}
                     </span>
                   </div>
                   <div className="kid-row-value">
@@ -230,7 +230,7 @@ function CompareTooltip({
         </p>
       )}
       <p className="tt-line tt-muted">
-        {kid.name}, {formatAge(point.x)}
+        {kid.name}, {formatAgeOn(kid, entry.date, point.basis)}
         {point.basis === "corrected" && isPreterm(kid) ? " corrected" : ""}
         {entry.event && `, ${entry.event}`}
       </p>

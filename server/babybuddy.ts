@@ -151,8 +151,9 @@ export async function importBabyBuddy(db: Db, repo: Repo, req: BabyBuddyImportRe
             continue;
           }
           merged[field] = Math.round(value * 1000) / 1000;
-          merged.event ??= m.tags?.[0] ?? null;
-          merged.note ??= m.notes || null;
+          // Shorten to the entry limits rather than lose the measurement over a long tag or note.
+          merged.event ??= m.tags?.[0]?.trim().slice(0, 40) || null;
+          merged.note ??= m.notes?.trim().slice(0, 500) || null;
 
           const parsed = entrySchema.safeParse(merged);
           if (!parsed.success || m.date < birthDate) {

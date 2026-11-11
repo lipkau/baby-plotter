@@ -92,11 +92,11 @@ Percentiles are for orientation. Talk to your paediatrician about how your kids 
 
 `.github/workflows/ci.yml` runs three jobs:
 
-| Job                   | Runs on                             | What it does                                                                                                                                                            |
-| --------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lint, typecheck, test | every pull request and push         | `biome ci`, `tsc`, Vitest, production build                                                                                                                             |
-| Docker image          | after the checks pass               | Pull requests only build it (amd64). Pushes to `main` publish `ghcr.io/lipkau/baby-plotter:latest` and `sha-…` for amd64 and arm64; `v*` tags also publish the version. |
-| Deploy to NAS         | pushes to `main`, on the NAS runner | `docker compose pull` and `up -d` for the baby-plotter service, then waits for its health check                                                                         |
+| Job                   | Runs on                                                                           | What it does                                                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint, typecheck, test | every pull request and push                                                       | `biome ci`, `tsc`, Vitest, production build                                                                                                                             |
+| Docker image          | after the checks pass                                                             | Pull requests only build it (amd64). Pushes to `main` publish `ghcr.io/lipkau/baby-plotter:latest` and `sha-…` for amd64 and arm64; `v*` tags also publish the version. |
+| Deploy to NAS         | pushes to `main` and manual runs (Actions → CI → Run workflow), on the NAS runner | `docker compose pull` and `up -d` for the baby-plotter service, then waits for its health check                                                                         |
 
 Dependabot (`.github/dependabot.yml`) opens update PRs every Monday: npm minor and patch updates grouped into one PR,
 majors one by one, plus the Node base image and the GitHub Actions. Merging any of them deploys it like every other
