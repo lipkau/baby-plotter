@@ -46,7 +46,9 @@ def read_who_txt(path, age_factor, keep=lambda age: True):
 def who2006_keep(age_days):
     # Daily rows for the first 13 weeks, weekly after that; LMS is smooth, so
     # linear interpolation between weekly rows is far below measurement error.
-    return age_days <= 91 or age_days % 7 == 0 or age_days == 1826
+    # Days 728-735 stay daily so the step from lying length to standing height
+    # at 24 months (731 days) is not smeared across a week.
+    return age_days <= 91 or 728 <= age_days <= 735 or age_days % 7 == 0 or age_days == 1826
 
 
 def read_childsds(path, item, age_to_days, age_filter):
@@ -75,8 +77,12 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
+    # Gestational tables are by completed week: "33 weeks" covers 33+0 to 33+6,
+    # so each row sits mid-week, 3.5 days after the week starts.
+    MID_WEEK = 3.5
     years = lambda y: y * DAYS_PER_YEAR
-    gest_weeks = lambda w: (w - 40) * 7  # gestational week -> days relative to term
+    years_or_gestation = lambda y: y * DAYS_PER_YEAR + (MID_WEEK if y < 0 else 0)
+    gest_weeks = lambda w: (w - 40) * 7 + MID_WEEK  # gestational week -> days relative to term
     rda = lambda name: os.path.join(a.childsds, f"{name}.ref.rda")
 
     data = {
@@ -86,9 +92,10 @@ def main():
         "who2007.weight": read_who_txt(os.path.join(a.who2007, "wfawho2007.txt"), DAYS_PER_MONTH),
         "who2007.length": read_who_txt(os.path.join(a.who2007, "hfawho2007.txt"), DAYS_PER_MONTH),
         # Kromeyer-Hauschild carries Voigt's birth-size-by-gestational-age data
-        # at negative ages, so one table spans 23 weeks of gestation to 18 years.
-        "kh.weight": read_childsds(rda("kro"), "weight", years, lambda y: y <= 18),
-        "kh.length": read_childsds(rda("kro"), "height", years, lambda y: y <= 18),
+        # (Voigt et al. 1996, births from 1992) at negative ages, so one table
+        # spans 23 weeks of gestation to 18 years.
+        "kh.weight": read_childsds(rda("kro"), "weight", years_or_gestation, lambda y: y <= 18),
+        "kh.length": read_childsds(rda("kro"), "height", years_or_gestation, lambda y: y <= 18),
         "kiggs.head": read_childsds(rda("kiggs"), "hc", years, lambda y: y <= 18),
         "olsen.weight": read_childsds(rda("preterm"), "weight", gest_weeks, lambda w: w <= 40),
         "olsen.length": read_childsds(rda("preterm"), "length", gest_weeks, lambda w: w <= 40),
