@@ -147,12 +147,12 @@ export function lmsAt(t: Table, age: number): Lms {
 
 export function valueAtZ({ l, m, s }: Lms, z: number): number {
   if (Math.abs(l) < 1e-9) return m * Math.exp(s * z);
-  return m * Math.pow(1 + l * s * z, 1 / l);
+  return m * (1 + l * s * z) ** (1 / l);
 }
 
 function rawZ({ l, m, s }: Lms, y: number): number {
   if (Math.abs(l) < 1e-9) return Math.log(y / m) / s;
-  return (Math.pow(y / m, l) - 1) / (l * s);
+  return ((y / m) ** l - 1) / (l * s);
 }
 
 /**

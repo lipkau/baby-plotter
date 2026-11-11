@@ -31,7 +31,7 @@ export function daysEarly(kid: Kid): number {
  * equals actual age.
  */
 export function ageDays(kid: Kid, date: string, basis: AgeBasis): number {
-  const origin = basis === "corrected" && isPreterm(kid) ? kid.dueDate! : kid.birthDate;
+  const origin = basis === "corrected" && isPreterm(kid) && kid.dueDate ? kid.dueDate : kid.birthDate;
   return dayNumber(date) - dayNumber(origin);
 }
 

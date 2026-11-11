@@ -3,6 +3,7 @@ import type {
   BabyBuddyImportRequest,
   BabyBuddyImportResult,
   EntryInput,
+  Kid,
   Metric,
 } from "../shared/types.ts";
 import { type Db, transaction } from "./db.ts";
@@ -125,15 +126,16 @@ export async function importBabyBuddy(db: Db, repo: Repo, req: BabyBuddyImportRe
     const result: BabyBuddyImportResult = { kidsCreated: 0, entriesCreated: 0, entriesUpdated: 0, valuesSkipped: 0 };
     const createdIds = new Set<number>();
     for (const mapping of req.children) {
-      let kidId: number;
+      let kid: Kid;
       if ("create" in mapping) {
-        kidId = repo.createKid(mapping.create).id;
+        kid = repo.createKid(mapping.create);
         result.kidsCreated++;
       } else {
-        if (!repo.getKid(mapping.kidId)) throw new BabyBuddyError(`Kid ${mapping.kidId} does not exist`);
-        kidId = mapping.kidId;
+        const existing = repo.getKid(mapping.kidId);
+        if (!existing) throw new BabyBuddyError(`Kid ${mapping.kidId} does not exist`);
+        kid = existing;
       }
-      const birthDate = repo.getKid(kidId)!.birthDate;
+      const { id: kidId, birthDate } = kid;
 
       for (const metric of Object.keys(ENDPOINTS) as Metric[]) {
         const field = FIELD[metric];

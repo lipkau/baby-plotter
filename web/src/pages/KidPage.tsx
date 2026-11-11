@@ -50,12 +50,13 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
   const links: ChartLink[] = [];
   if (basis === "both") {
     series.unshift({ id: "ghost", label: "Actual age", color, points: ghost, ghost: true });
-    ghost.forEach((g, i) => links.push({ key: g.key, color, from: g, to: main[i] }));
+    for (const [i, g] of ghost.entries()) links.push({ key: g.key, color, from: g, to: main[i] });
   }
 
   const today = todayIso();
   const ga = gestationalAgeDays(kid);
   const latestEntry = [...kidEntries].reverse().find((e) => metricValue(e, metric) !== null);
+  const latestValue = latestEntry ? metricValue(latestEntry, metric) : null;
   const scoreOf = (e: Entry, m: Metric, b: AgeBasis) => kidPoints(kid, [e], m, b, set)[0]?.score ?? null;
 
   const percentileText = (e: Entry, m: Metric) => {
@@ -109,7 +110,7 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
       <section className="split">
         <aside className="summary">
           <div className="hero">
-            <p className="hero-value">{latestEntry ? formatValue(metric, metricValue(latestEntry, metric)!) : "—"}</p>
+            <p className="hero-value">{latestValue !== null ? formatValue(metric, latestValue) : "—"}</p>
             <p className="subtle">
               {latestEntry
                 ? `${METRIC_INFO[metric].label}, ${formatDate(latestEntry.date)}`
@@ -120,6 +121,7 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
           <ul className="metric-list" aria-label="Measurements">
             {METRICS.map((m) => {
               const last = [...kidEntries].reverse().find((e) => metricValue(e, m) !== null);
+              const lastValue = last ? metricValue(last, m) : null;
               const s = last ? scoreOf(last, m, primary) : null;
               const count = kidEntries.filter((e) => metricValue(e, m) !== null).length;
               return (
@@ -127,7 +129,7 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
                   <button type="button" className="metric-row" aria-pressed={m === metric} onClick={() => setMetric(m)}>
                     <span className="metric-row-main">
                       <span className="metric-name">{METRIC_INFO[m].label}</span>
-                      <span className="metric-value">{last ? formatValue(m, metricValue(last, m)!) : "—"}</span>
+                      <span className="metric-value">{lastValue !== null ? formatValue(m, lastValue) : "—"}</span>
                     </span>
                     <span className="metric-row-sub">
                       <span>

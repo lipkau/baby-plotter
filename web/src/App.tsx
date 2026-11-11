@@ -29,6 +29,7 @@ export function App() {
   const [location, navigate] = useLocation();
   const close = () => setDialog(null);
   const kidList = kids.data ?? [];
+  const loadError = kids.error ?? entries.error;
 
   return (
     <DialogContext.Provider value={setDialog}>
@@ -67,9 +68,9 @@ export function App() {
       </header>
 
       <main id="main" className="page">
-        {kids.error || entries.error ? (
+        {loadError ? (
           <p className="notice notice-error" role="alert">
-            {(kids.error ?? entries.error)!.message}
+            {loadError.message}
           </p>
         ) : kids.isPending || entries.isPending ? null : (
           <Switch>

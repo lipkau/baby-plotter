@@ -1,26 +1,29 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 
+/** A radio group drawn as a segmented control; native radios give arrow-key support. */
 export function Segmented<T extends string>(props: {
   label: string;
   value: T;
   options: ReadonlyArray<{ value: T; label: ReactNode; title?: string }>;
   onChange: (v: T) => void;
 }) {
+  const name = useId();
   return (
-    <div className="segmented" role="radiogroup" aria-label={props.label}>
+    <fieldset className="segmented">
+      <legend className="sr-only">{props.label}</legend>
       {props.options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === props.value}
-          title={o.title}
-          onClick={() => props.onChange(o.value)}
-        >
-          {o.label}
-        </button>
+        <label key={o.value} title={o.title}>
+          <input
+            type="radio"
+            name={name}
+            value={o.value}
+            checked={o.value === props.value}
+            onChange={() => props.onChange(o.value)}
+          />
+          <span>{o.label}</span>
+        </label>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -48,6 +51,7 @@ export function Dialog(props: {
     if (!props.open && el.open) el.close();
   }, [props.open]);
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape already closes a native dialog; the click only handles the backdrop.
     <dialog
       ref={ref}
       className={props.wide ? "dialog dialog-wide" : "dialog"}
@@ -92,8 +96,12 @@ export function Field(props: {
   );
 }
 
-export function KidDot({ color }: { color: string }) {
-  return <span className="kid-dot" style={{ background: color }} aria-hidden="true" />;
+export function KidDot({ color, hollow }: { color: string; hollow?: boolean }) {
+  return hollow ? (
+    <span className="kid-dot kid-dot-hollow" aria-hidden="true" />
+  ) : (
+    <span className="kid-dot" style={{ background: color }} aria-hidden="true" />
+  );
 }
 
 const ICONS = {

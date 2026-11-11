@@ -121,7 +121,7 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
                 <li key={k.id} className={hidden.has(k.id) ? "kid-row kid-row-off" : "kid-row"}>
                   <label className="kid-toggle" title={hidden.has(k.id) ? `Show ${k.name}` : `Hide ${k.name}`}>
                     <input type="checkbox" checked={!hidden.has(k.id)} onChange={() => toggle(k.id)} />
-                    <KidDot color={kidColor(k.color)} />
+                    <KidDot color={kidColor(k.color)} hollow={hidden.has(k.id)} />
                     <span className="sr-only">Show {k.name} in chart</span>
                   </label>
                   <div className="kid-row-text">
@@ -217,11 +217,10 @@ function CompareTooltip({
   const { kid, entry, score } = point;
   const others = series
     .filter((s) => s.id !== String(kid.id))
-    .map((s) => ({
-      s,
-      v: interpolate(s.points, point.x, (p) => (mode === "z" ? (p.score?.z ?? null) : p.value)),
-    }))
-    .filter((o) => o.v !== null);
+    .flatMap((s) => {
+      const v = interpolate(s.points, point.x, (p) => (mode === "z" ? (p.score?.z ?? null) : p.value));
+      return v === null ? [] : [{ s, v }];
+    });
   return (
     <>
       <p className="tt-value">{formatValue(metric, point.value)}</p>
@@ -241,7 +240,7 @@ function CompareTooltip({
           {others.map(({ s, v }) => (
             <p key={s.id} className="tt-line">
               <LineKey color={s.color} />
-              {mode === "z" ? formatPercentile(normalCdf(v!) * 100) : formatValue(metric, v!)}{" "}
+              {mode === "z" ? formatPercentile(normalCdf(v) * 100) : formatValue(metric, v)}{" "}
               <span className="tt-muted">{s.label}</span>
             </p>
           ))}

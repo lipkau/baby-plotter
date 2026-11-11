@@ -4,6 +4,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -47,6 +48,13 @@ interface Props {
   emptyText?: string;
   /** Label points that carry an event such as "U3". */
   showEvents?: boolean;
+}
+
+/** A point that has a value in the current mode (kg/cm or z-score). */
+interface Placed {
+  point: PlotPoint;
+  y: number;
+  color: string;
 }
 
 const M = { top: 22, right: 46, bottom: 30, left: 46 };
@@ -115,13 +123,13 @@ function spreadTicks(ticks: Tick[], px: (v: number) => number, minGap: number): 
 export function GrowthChart(props: Props) {
   const { metric, mode, domain, reference, percentiles, series, links = [], zeroLabel } = props;
   const [ref, width] = useWidth();
-  const [active, setActive] = useState<PlotPoint | null>(null);
+  const [active, setActive] = useState<Placed | null>(null);
   const clipId = `clip${useId().replace(/[^\w-]/g, "")}`;
   const compact = width < 640;
   const height = compact ? 300 : 400;
   const right = compact ? 38 : M.right;
 
-  const yOf = (p: PlotPoint) => (mode === "value" ? p.value : (p.score?.z ?? null));
+  const yOf = useCallback((p: PlotPoint) => (mode === "value" ? p.value : (p.score?.z ?? null)), [mode]);
 
   const curves = useMemo(() => {
     if (mode !== "value" || !reference) return [];
@@ -131,21 +139,29 @@ export function GrowthChart(props: Props) {
     }));
   }, [mode, reference, percentiles, metric, domain]);
 
+  // Points that have a value in the current mode, with that value resolved once.
   const plotted = useMemo(
-    () => series.map((s) => ({ ...s, points: s.points.filter((p) => yOf(p) !== null) })),
-    [series, mode],
+    () =>
+      series.map((s) => ({
+        ...s,
+        placed: s.points.flatMap((point): Placed[] => {
+          const v = yOf(point);
+          return v === null ? [] : [{ point, y: v, color: s.color }];
+        }),
+      })),
+    [series, yOf],
   );
-  const allPoints = useMemo(
+  const allPlaced = useMemo(
     () =>
       plotted
-        .flatMap((s) => s.points)
-        .filter((p) => p.x >= domain[0] && p.x <= domain[1])
-        .sort((a, b) => a.x - b.x),
+        .flatMap((s) => s.placed)
+        .filter((d) => d.point.x >= domain[0] && d.point.x <= domain[1])
+        .sort((a, b) => a.point.x - b.point.x),
     [plotted, domain],
   );
 
   const yDomain = useMemo((): [number, number] => {
-    const ys = allPoints.map((p) => yOf(p)!);
+    const ys = allPlaced.map((d) => d.y);
     if (mode === "z") {
       return [Math.min(-2.4, ...ys.map((y) => y - 0.3)), Math.max(2.4, ...ys.map((y) => y + 0.3))];
     }
@@ -157,7 +173,7 @@ export function GrowthChart(props: Props) {
     const hi = Math.max(...ys);
     const pad = (hi - lo || hi * 0.1 || 1) * 0.06;
     return [Math.max(0, lo - pad), hi + pad];
-  }, [allPoints, curves, mode]);
+  }, [allPlaced, curves, mode]);
 
   const x = scaleLinear()
     .domain(domain)
@@ -181,31 +197,30 @@ export function GrowthChart(props: Props) {
       )
     : [];
 
-  const dataLine = line<PlotPoint>()
-    .x((p) => x(p.x))
-    .y((p) => y(yOf(p)!))
+  const dataLine = line<Placed>()
+    .x((d) => x(d.point.x))
+    .y((d) => y(d.y))
     .curve(curveMonotoneX);
   const refLine = line<[number, number]>()
     .x((d) => x(d[0]))
     .y((d) => y(d[1]));
 
-  const band = (lower: number, upper: number) => {
+  const band = (lower: number, upper: number): Array<{ key: string; d: string }> => {
     if (mode === "z") {
       const z0 = normalQuantile(lower / 100);
       const z1 = normalQuantile(upper / 100);
-      return [`M${x(domain[0])},${y(z0)}H${x(domain[1])}V${y(z1)}H${x(domain[0])}Z`];
+      return [{ key: "z", d: `M${x(domain[0])},${y(z0)}H${x(domain[1])}V${y(z1)}H${x(domain[0])}Z` }];
     }
     const lo = curves.find((c) => c.p === lower);
     const hi = curves.find((c) => c.p === upper);
     if (!lo || !hi) return [];
     return lo.segments.map((seg, i) => {
       const top = hi.segments[i].points;
-      return (
-        area<[number, number]>()
-          .x((d) => x(d[0]))
-          .y0((d) => y(d[1]))
-          .y1((_, j) => y(top[j][1]))(seg.points) ?? ""
-      );
+      const d = area<[number, number]>()
+        .x((pt) => x(pt[0]))
+        .y0((pt) => y(pt[1]))
+        .y1((_, j) => y(top[j][1]))(seg.points);
+      return { key: seg.source, d: d ?? "" };
     });
   };
 
@@ -225,57 +240,56 @@ export function GrowthChart(props: Props) {
   const eventLabels: Array<{ key: string; x: number; y: number; text: string }> = [];
   for (const s of plotted) {
     if (s.ghost || props.showEvents === false) continue;
-    for (const p of s.points) {
-      if (!p.entry.event || p.x < domain[0] || p.x > domain[1]) continue;
-      const lx = x(p.x);
-      const ly = y(yOf(p)!) - 11;
+    for (const { point, y: v } of s.placed) {
+      if (!point.entry.event || point.x < domain[0] || point.x > domain[1]) continue;
+      const lx = x(point.x);
+      const ly = y(v) - 11;
       if (eventLabels.every((l) => Math.abs(l.x - lx) > 30 || Math.abs(l.y - ly) > 12)) {
-        eventLabels.push({ key: p.key, x: lx, y: ly, text: p.entry.event });
+        eventLabels.push({ key: point.key, x: lx, y: ly, text: point.entry.event });
       }
     }
   }
 
   const pickNearest = (mx: number, my: number) => {
-    let best: PlotPoint | null = null;
-    let bestD = Infinity;
-    for (const p of allPoints) {
-      const d = Math.abs(x(p.x) - mx) + 0.35 * Math.abs(y(yOf(p)!) - my);
-      if (d < bestD) {
-        bestD = d;
-        best = p;
+    let best: Placed | null = null;
+    let bestD = Number.POSITIVE_INFINITY;
+    for (const d of allPlaced) {
+      const dist = Math.abs(x(d.point.x) - mx) + 0.35 * Math.abs(y(d.y) - my);
+      if (dist < bestD) {
+        bestD = dist;
+        best = d;
       }
     }
     return bestD < 80 ? best : null;
   };
 
   const onPointerMove = (e: PointerEvent<SVGRectElement>) => {
-    const box = e.currentTarget.ownerSVGElement!.getBoundingClientRect();
-    setActive(pickNearest(e.clientX - box.left, e.clientY - box.top));
+    const box = e.currentTarget.ownerSVGElement?.getBoundingClientRect();
+    if (box) setActive(pickNearest(e.clientX - box.left, e.clientY - box.top));
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!allPoints.length) return;
-    const i = active ? allPoints.indexOf(active) : -1;
+    if (!allPlaced.length) return;
+    const i = active ? allPlaced.indexOf(active) : -1;
     if (e.key === "ArrowRight" || e.key === "ArrowUp") {
-      setActive(allPoints[Math.min(allPoints.length - 1, i + 1)]);
+      setActive(allPlaced[Math.min(allPlaced.length - 1, i + 1)]);
       e.preventDefault();
     } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
-      setActive(allPoints[Math.max(0, i < 0 ? 0 : i - 1)]);
+      setActive(allPlaced[Math.max(0, i - 1)]);
       e.preventDefault();
     } else if (e.key === "Escape") setActive(null);
   };
 
-  const activeSeries = active ? plotted.find((s) => s.points.includes(active)) : undefined;
-  const ax = active ? x(active.x) : 0;
-  const ay = active ? y(yOf(active)!) : 0;
+  const ax = active ? x(active.point.x) : 0;
+  const ay = active ? y(active.y) : 0;
   const plotBottom = height - M.bottom;
 
   return (
     <div className="chart" ref={ref}>
-      <div
+      <figure
         className="chart-focus"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the chart is keyboard-operable; arrow keys step through measurements.
         tabIndex={0}
-        role="group"
         aria-label={`${props.ariaLabel}. Use the arrow keys to step through measurements.`}
         onKeyDown={onKeyDown}
         onBlur={() => setActive(null)}
@@ -299,18 +313,18 @@ export function GrowthChart(props: Props) {
               ))}
             </g>
 
-            {outer.map((d, i) => (
-              <path key={`o${i}`} className="band band-outer" d={d} />
+            {outer.map((b) => (
+              <path key={b.key} className="band band-outer" d={b.d} />
             ))}
-            {inner.map((d, i) => (
-              <path key={`i${i}`} className="band band-inner" d={d} />
+            {inner.map((b) => (
+              <path key={b.key} className="band band-inner" d={b.d} />
             ))}
             {mode === "z" && <line className="ref-median" x1={M.left} x2={width - right} y1={y(0)} y2={y(0)} />}
 
             {curves.map((c) =>
-              c.segments.map((seg, i) => (
+              c.segments.map((seg) => (
                 <path
-                  key={`${c.p}-${i}`}
+                  key={`${c.p}-${seg.source}`}
                   className={c.p === 50 ? "ref-median" : "ref-line"}
                   d={refLine(seg.points) ?? ""}
                 />
@@ -356,24 +370,27 @@ export function GrowthChart(props: Props) {
               </clipPath>
             </defs>
             <g clipPath={`url(#${clipId})`}>
-              {links.map((l) =>
-                yOf(l.from) === null || yOf(l.to) === null ? null : (
+              {links.map((l) => {
+                const fromY = yOf(l.from);
+                const toY = yOf(l.to);
+                if (fromY === null || toY === null) return null;
+                return (
                   <line
                     key={l.key}
                     className="chart-link"
                     stroke={l.color}
                     x1={x(l.from.x)}
-                    y1={y(yOf(l.from)!)}
+                    y1={y(fromY)}
                     x2={x(l.to.x)}
-                    y2={y(yOf(l.to)!)}
+                    y2={y(toY)}
                   />
-                ),
-              )}
+                );
+              })}
               {plotted.map((s) => (
                 <g key={s.id} className={s.ghost ? "series series-ghost" : "series"}>
-                  {s.points.length > 1 && <path d={dataLine(s.points) ?? ""} stroke={s.color} />}
-                  {s.points.map((p) => (
-                    <circle key={p.key} cx={x(p.x)} cy={y(yOf(p)!)} r={s.ghost ? 3 : 4} fill={s.color} />
+                  {s.placed.length > 1 && <path d={dataLine(s.placed) ?? ""} stroke={s.color} />}
+                  {s.placed.map((d) => (
+                    <circle key={d.point.key} cx={x(d.point.x)} cy={y(d.y)} r={s.ghost ? 3 : 4} fill={s.color} />
                   ))}
                 </g>
               ))}
@@ -386,14 +403,14 @@ export function GrowthChart(props: Props) {
               </g>
             </g>
 
-            {active && activeSeries && (
+            {active && (
               <g className="chart-active">
                 <line x1={ax} x2={ax} y1={M.top} y2={plotBottom} />
-                <circle cx={ax} cy={ay} r={6} fill={activeSeries.color} />
+                <circle cx={ax} cy={ay} r={6} fill={active.color} />
               </g>
             )}
 
-            {!allPoints.length && props.emptyText && (
+            {!allPlaced.length && props.emptyText && (
               <text
                 className="chart-empty"
                 x={(M.left + width - right) / 2}
@@ -416,7 +433,7 @@ export function GrowthChart(props: Props) {
           </svg>
         )}
         <div className="sr-only" aria-live="polite">
-          {active ? props.renderTooltip(active) : null}
+          {active ? props.renderTooltip(active.point) : null}
         </div>
         {active && (
           <div
@@ -428,10 +445,10 @@ export function GrowthChart(props: Props) {
               transform: ax > width - 240 ? "translateX(-100%)" : undefined,
             }}
           >
-            {props.renderTooltip(active)}
+            {props.renderTooltip(active.point)}
           </div>
         )}
-      </div>
+      </figure>
     </div>
   );
 }
