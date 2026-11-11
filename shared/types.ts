@@ -58,6 +58,14 @@ export interface BabyBuddyImportResult {
   valuesSkipped: number;
 }
 
+export type AuthMode = "none" | "basic" | "oidc";
+
+/** GET /api/me. In OIDC mode a missing session is a 401 instead. */
+export interface Me {
+  mode: AuthMode;
+  user: { name: string; email: string | null } | null;
+}
+
 export interface ApiError {
   error: string;
   issues?: Array<{ path: string; message: string }>;

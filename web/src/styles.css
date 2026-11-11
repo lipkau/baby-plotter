@@ -1300,3 +1300,77 @@ input::placeholder {
     animation: none;
   }
 }
+
+/* Account and sign-in */
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.account-name {
+  max-width: 160px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.button-large {
+  height: 40px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+.signed-out {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 56px;
+  min-height: calc(100vh - 120px);
+}
+
+.signed-out-text {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  max-width: 460px;
+}
+
+.signed-out-text h1 {
+  font-size: 36px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.signed-out-text p:not(.notice) {
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.signed-out-text .button-large {
+  margin-top: 8px;
+}
+
+.signed-out-art {
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 880px) {
+  .signed-out {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    min-height: 0;
+    padding-top: 40px;
+  }
+
+  .signed-out-art {
+    max-width: 480px;
+  }
+}

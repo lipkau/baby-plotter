@@ -4,7 +4,8 @@ import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import type { ZodType } from "zod";
-import type { ApiError } from "../shared/types.ts";
+import type { ApiError, Me } from "../shared/types.ts";
+import { type AuthConfig, createOidcAuth } from "./auth.ts";
 import { BabyBuddyError, importBabyBuddy, previewBabyBuddy } from "./babybuddy.ts";
 import type { Db } from "./db.ts";
 import { createRepo } from "./repo.ts";
@@ -12,7 +13,7 @@ import { babyBuddyConnectSchema, babyBuddyImportSchema, entrySchema, formatIssue
 
 export interface AppOptions {
   db: Db;
-  auth?: { username: string; password: string };
+  auth?: AuthConfig;
 }
 
 const fail = (c: Context, status: 400 | 404 | 415 | 422 | 502, body: ApiError) => c.json(body, status);
@@ -38,14 +39,27 @@ const idParam = (c: Context) => {
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-export function createApp({ db, auth }: AppOptions) {
+export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
   const repo = createRepo(db);
   const app = new Hono();
 
   app.use(secureHeaders({ crossOriginEmbedderPolicy: false }));
   app.get("/api/health", (c) => c.json({ ok: true }));
-  if (auth) app.use("*", basicAuth(auth));
   app.use(compress());
+
+  if (auth.mode === "basic") {
+    app.use("*", basicAuth({ username: auth.username, password: auth.password }));
+    app.get("/api/me", (c) => c.json({ mode: "basic", user: null } satisfies Me));
+  } else if (auth.mode === "oidc") {
+    // The page and its assets stay public so the app can show its signed-out screen;
+    // everything under /api except the health check needs a session.
+    const oidc = createOidcAuth(db, auth);
+    app.route("/auth", oidc.routes);
+    app.get("/api/me", oidc.me);
+    app.use("/api/*", oidc.requireSession);
+  } else {
+    app.get("/api/me", (c) => c.json({ mode: "none", user: null } satisfies Me));
+  }
   app.use("/api/*", bodyLimit({ maxSize: 1024 * 1024 }));
 
   const api = new Hono();

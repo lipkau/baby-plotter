@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   ApiError,
   BabyBuddyImportRequest,
@@ -8,7 +8,31 @@ import type {
   EntryInput,
   Kid,
   KidInput,
+  Me,
 } from "../../shared/types.ts";
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true, retry: 1 } },
+});
+
+/** null means signed out: the API needs a session (OIDC mode) and there is none. */
+export type MeState = Me | null;
+
+const ME_KEY = ["me"];
+
+export const useMe = () =>
+  useQuery({
+    queryKey: ME_KEY,
+    queryFn: async (): Promise<MeState> => {
+      const res = await fetch("/api/me").catch(() => null);
+      if (!res) throw new RequestError({ error: "The server is not reachable. Check that the container is running." });
+      if (res.status === 401) return null;
+      if (!res.ok) throw new RequestError({ error: `The server answered ${res.status}` });
+      return (await res.json()) as Me;
+    },
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
 
 export class RequestError extends Error {
   readonly issues: Record<string, string>;
@@ -29,6 +53,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new RequestError({ error: "The server is not reachable. Check that the container is running." });
   }
+  // The session ended (expired or signed out elsewhere): show the signed-out screen.
+  if (res.status === 401) queryClient.setQueryData<MeState>(ME_KEY, null);
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({ error: `The server answered ${res.status}` }));
   if (!res.ok) throw new RequestError(data as ApiError);

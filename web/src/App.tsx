@@ -1,28 +1,36 @@
 import { useState } from "react";
-import { Link, Route, Switch, useLocation } from "wouter";
-import { useEntries, useKids } from "./api.ts";
+import { Link, Redirect, Route, Switch, useLocation } from "wouter";
+import type { Me } from "../../shared/types.ts";
+import { useEntries, useKids, useMe } from "./api.ts";
 import { EntryForm } from "./components/EntryForm.tsx";
 import { KidForm } from "./components/KidForm.tsx";
 import { Dialog, Icon, KidDot } from "./components/ui.tsx";
+import { Wordmark } from "./components/Wordmark.tsx";
 import { DialogContext, type DialogState } from "./dialogs.tsx";
 import { kidColor } from "./lib/palette.ts";
 import { KidPage } from "./pages/KidPage.tsx";
 import { Overview } from "./pages/Overview.tsx";
 import { SettingsPage } from "./pages/SettingsPage.tsx";
+import { SignedOut } from "./pages/SignedOut.tsx";
 
-function Wordmark() {
-  return (
-    <Link href="/" className="wordmark" aria-label="Baby Plotter, overview">
-      <svg viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M5 26c6 0 8-4 10-9s4-9 12-9" className="wordmark-ref" />
-        <path d="M5 26c5 0 8-2 10-6s5-8 12-8" className="wordmark-line" />
-      </svg>
-      Baby Plotter
-    </Link>
-  );
+/** Checks who is signed in before anything else loads. */
+export function App() {
+  const me = useMe();
+  if (me.isPending) return null;
+  if (me.error) {
+    return (
+      <main className="page">
+        <p className="notice notice-error" role="alert">
+          {me.error.message}
+        </p>
+      </main>
+    );
+  }
+  if (me.data === null) return <SignedOut />;
+  return <SignedInApp me={me.data} />;
 }
 
-export function App() {
+function SignedInApp({ me }: { me: Me }) {
   const kids = useKids();
   const entries = useEntries();
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -65,6 +73,17 @@ export function App() {
             Add measurement
           </button>
         )}
+        {me.user && (
+          // A plain form post: works without JavaScript and is not triggerable cross-site (SameSite=Lax).
+          <form method="post" action="/auth/logout" className="account">
+            <span className="account-name" title={me.user.email ?? undefined}>
+              {me.user.name}
+            </span>
+            <button type="submit" className="button button-quiet">
+              Sign out
+            </button>
+          </form>
+        )}
       </header>
 
       <main id="main" className="page">
@@ -88,6 +107,9 @@ export function App() {
                   </p>
                 );
               }}
+            </Route>
+            <Route path="/signed-out">
+              <Redirect to="/" />
             </Route>
             <Route path="/settings">
               <SettingsPage kids={kidList} />
