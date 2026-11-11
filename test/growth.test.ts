@@ -56,6 +56,23 @@ describe("WHO 2006 standards match the published birth charts", () => {
   });
 });
 
+describe("published values the data must reproduce", () => {
+  it("compares preterm babies with their completed gestational week", () => {
+    // Olsen 2010, boys, 30 completed weeks (30+0 to 30+6): median 1443 g, placed mid-week.
+    expect(at("weight", "male", (30 - 40) * 7 + 3.5, 50) * 1000).toBeCloseTo(1443, 0);
+  });
+
+  it("keeps the WHO step from length to height at 24 months sharp", () => {
+    // WHO expanded tables, boys, day 731 (first day of standing height): P50 87.130 cm.
+    expect(at("length", "male", 731, 50)).toBeCloseTo(87.13, 2);
+  });
+
+  it("covers babies born in the first half of week 23", () => {
+    expect(score("who", "weight", "female", 23 * 7 - 280, 0.55)?.source).toBe("olsen");
+    expect(score("de", "weight", "female", 23 * 7 - 280, 0.55)?.source).toBe("kh");
+  });
+});
+
 describe("reference sets", () => {
   it("uses Olsen before term and WHO after for the WHO set", () => {
     expect(score("who", "weight", "male", -49, 2.0)!.source).toBe("olsen");

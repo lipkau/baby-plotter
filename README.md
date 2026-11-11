@@ -135,12 +135,16 @@ actual age (faded) and at its corrected age, joined by a line that shows the shi
 **Reference sets.** Each set stitches together sources by age. Where the source changes, the curves step slightly:
 the populations behind them differ.
 
-|                            | Before the due date                          | From birth                 | Later                                               |
-| -------------------------- | -------------------------------------------- | -------------------------- | --------------------------------------------------- |
-| **WHO** weight, length     | Olsen 2010                                   | WHO 2006 standards to 5 y  | WHO 2007 reference (height to 19 y, weight to 10 y) |
-| **WHO** head               | Olsen 2010                                   | WHO 2006 to 5 y            |                                                     |
-| **Germany** weight, length | Voigt (as published with Kromeyer-Hauschild) | Kromeyer-Hauschild to 18 y |                                                     |
-| **Germany** head           | Olsen 2010                                   | WHO 2006 to 4 months       | KiGGS (RKI) to 18 y                                 |
+|                            | Before the due date                                                 | From birth                 | Later                                               |
+| -------------------------- | ------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
+| **WHO** weight, length     | Olsen 2010                                                          | WHO 2006 standards to 5 y  | WHO 2007 reference (height to 19 y, weight to 10 y) |
+| **WHO** head               | Olsen 2010                                                          | WHO 2006 to 5 y            |                                                     |
+| **Germany** weight, length | Voigt 1996 (births from 1992), as published with Kromeyer-Hauschild | Kromeyer-Hauschild to 18 y |                                                     |
+| **Germany** head           | Olsen 2010                                                          | WHO 2006 to 4 months       | KiGGS (RKI) to 18 y                                 |
+
+The preterm tables (Olsen, Voigt) are by completed week, so "33 weeks" covers 33+0 to 33+6 and the app places each row
+mid-week. The Voigt values come from the LMS fit in the childsds R package; their medians match the published 1992 data,
+but the outer percentiles of a few weeks (around 31 weeks for boys) are up to about 100 g off.
 
 Percentiles come from the LMS method; WHO sources use WHO's restricted method beyond ±3 SD. The WHO set draws P3, P15,
 P50, P85 and P97, and the German set P3, P10, P50, P90 and P97, matching what each source usually shows.
