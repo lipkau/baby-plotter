@@ -75,12 +75,13 @@ Basic auth and OpenID Connect can't be combined.
    - **Authorization flow**: `default-provider-authorization-implicit-consent` (or the explicit-consent flow if you
      want a confirmation screen)
    - **Client type**: Confidential
-   - **Grant types**: make sure **Authorization code** is enabled. Without it, authentik rejects the sign-in with
-     "invalid_request", and the app shows "Sign-in did not complete".
+   - **Grant types**: only **Authorization code**. Without it, authentik rejects the sign-in with "invalid_request",
+     and the app shows "Sign-in did not complete". The app keeps its own session, so it needs no refresh tokens.
    - **Redirect URIs**:
      - `https://babyplotter.example.com/auth/callback`, matching mode Strict, type **Authorization**
-     - `https://babyplotter.example.com/signed-out`, matching mode Strict, type **Logout**, so authentik returns to
-       the app after signing out
+     - `https://babyplotter.example.com/signed-out`, matching mode Strict, type **Logout**. Without it, signing out
+       ends on a blank authentik page.
+   - **Invalidation flow** (under advanced flow settings): pick what **Sign out** should do, see [Signing out](#signing-out)
    - **Signing key**: `authentik Self-signed Certificate`
    - **Scopes**: keep `openid`, `email` and `profile`
 
@@ -109,8 +110,21 @@ Basic auth and OpenID Connect can't be combined.
 
 The container talks to authentik directly to discover its endpoints and exchange the sign-in code, so `OIDC_ISSUER`
 must be reachable from inside the container, not just from your browser. Sessions live in the database, so you stay
-signed in across restarts and deploys. **Sign out** ends the app's session and then runs authentik's invalidation flow
-for the app.
+signed in across restarts and deploys.
+
+### Signing out
+
+**Sign out** always ends the app's own session, then hands over to authentik, which runs the provider's
+**invalidation flow** and returns to `/signed-out`. The flow decides whether you stay signed in to authentik:
+
+| Invalidation flow                              | After signing out                                                                                                    |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `default-provider-invalidation-flow` (default) | You're still signed in to authentik, so **Sign in** brings you straight back without a password.                     |
+| `default-invalidation-flow`                    | You're signed out of authentik too, which also signs you out of your other authentik apps. Best for a shared tablet. |
+
+Either way, the provider needs the `/signed-out` redirect URI of type **Logout**. If it's missing, authentik has
+nowhere to send you, and the default flow has no steps to show, so you're left on a blank page that only says "Powered
+by authentik".
 
 ## Import from Baby Buddy
 
