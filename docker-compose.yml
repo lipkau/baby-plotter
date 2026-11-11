@@ -1,0 +1,18 @@
+services:
+  baby-plotter:
+    image: ghcr.io/lipkau/baby-plotter:latest
+    # Or build it yourself from this checkout:
+    # build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - baby-plotter-data:/data
+    environment:
+      TZ: Europe/Berlin
+      # Optional: protect the app with a username and password.
+      # BASIC_AUTH_USER: parent
+      # BASIC_AUTH_PASSWORD: change-me
+
+volumes:
+  baby-plotter-data:

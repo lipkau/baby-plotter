@@ -1,0 +1,80 @@
+import { z } from "zod";
+
+const DAY_MS = 86_400_000;
+const dayNumber = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / DAY_MS;
+/** Today plus one day, so clients ahead of the server's timezone are not rejected. */
+const notInFuture = (iso: string) => !(dayNumber(iso) > Math.floor(Date.now() / DAY_MS) + 1);
+
+const isoDate = z.iso.date({ error: "Enter a valid date" });
+const emptyToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+const optionalText = (max: number) =>
+  z.preprocess(emptyToNull, z.string().trim().max(max).nullable().default(null));
+const measurement = (min: number, max: number, unit: string) =>
+  z.preprocess(
+    emptyToNull,
+    z
+      .number({ error: `Enter a number in ${unit}` })
+      .min(min, `Must be at least ${min} ${unit}`)
+      .max(max, `Must be at most ${max} ${unit}`)
+      .nullable()
+      .default(null),
+  );
+
+export const kidSchema = z
+  .object({
+    name: z.string().trim().min(1, "Enter a name").max(60),
+    sex: z.enum(["male", "female"], { error: "Choose boy or girl; the growth curves differ" }),
+    birthDate: isoDate.refine(notInFuture, "Birth date is in the future"),
+    dueDate: z.preprocess(emptyToNull, isoDate.nullable().default(null)),
+    color: z.number().int().min(0).max(7).optional(),
+  })
+  .refine(
+    (k) => {
+      if (!k.dueDate) return true;
+      const gestationDays = 280 - (dayNumber(k.dueDate) - dayNumber(k.birthDate));
+      return gestationDays >= 22 * 7 && gestationDays <= 44 * 7;
+    },
+    { path: ["dueDate"], message: "Due date must put birth between 22 and 44 weeks of gestation" },
+  );
+
+export const entrySchema = z
+  .object({
+    kidId: z.number().int().positive(),
+    date: isoDate.refine(notInFuture, "Date is in the future"),
+    event: optionalText(40),
+    weightKg: measurement(0.2, 150, "kg"),
+    lengthCm: measurement(20, 220, "cm"),
+    headCm: measurement(15, 70, "cm"),
+    note: optionalText(500),
+  })
+  .refine((e) => e.weightKg !== null || e.lengthCm !== null || e.headCm !== null, {
+    path: ["weightKg"],
+    message: "Enter at least one measurement",
+  });
+
+const kidRef = z.union([
+  z.object({ babyBuddyId: z.number().int(), kidId: z.number().int().positive() }),
+  z.object({ babyBuddyId: z.number().int(), create: kidSchema }),
+]);
+
+const babyBuddyUrl = z
+  .url({ protocol: /^https?$/, error: "Enter the Baby Buddy address, e.g. https://babybuddy.example.com" })
+  .trim();
+
+export const babyBuddyConnectSchema = z.object({
+  url: babyBuddyUrl,
+  token: z.string().trim().min(1, "Enter the API key from your Baby Buddy user settings"),
+});
+
+export const babyBuddyImportSchema = babyBuddyConnectSchema.extend({
+  weightUnit: z.enum(["kg", "g"]),
+  children: z.array(kidRef).min(1, "Choose at least one child"),
+});
+
+/** One message per field: the first problem found is the one to fix first. */
+export function formatIssues(error: z.ZodError) {
+  const seen = new Set<string>();
+  return error.issues
+    .map((i) => ({ path: i.path.join("."), message: i.message }))
+    .filter((i) => !seen.has(i.path) && seen.add(i.path));
+}
