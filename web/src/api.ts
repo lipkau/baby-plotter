@@ -37,8 +37,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const useKids = () => useQuery({ queryKey: ["kids"], queryFn: () => request<Kid[]>("GET", "/kids") });
 
-export const useEntries = () =>
-  useQuery({ queryKey: ["entries"], queryFn: () => request<Entry[]>("GET", "/entries") });
+export const useEntries = () => useQuery({ queryKey: ["entries"], queryFn: () => request<Entry[]>("GET", "/entries") });
 
 function useInvalidate() {
   const qc = useQueryClient();

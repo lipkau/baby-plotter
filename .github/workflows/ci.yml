@@ -1,58 +1,133 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
     tags: ["v*"]
-  pull_request:
+  workflow_dispatch:
+
+# Only pull requests cancel superseded runs. Pushes each get their own group, so a deploy waiting
+# for the NAS runner never holds back the checks and image of later merges; the deploy job
+# serializes itself below.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  check:
+    name: Lint, typecheck, test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Biome
+        run: npx biome ci --reporter=github
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
 
   image:
-    needs: test
-    if: github.event_name == 'push'
+    name: Docker image
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=sha,format=short
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
+          # Pull requests only prove the image builds; arm64 under emulation is slow.
+          platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to NAS
+    needs: image
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    # A self-hosted runner on the NAS with this label; see "Deploy" in the README.
+    runs-on: [self-hosted, baby-plotter-deploy]
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      COMPOSE_FILE: ${{ vars.DEPLOY_COMPOSE_FILE }}
+      PROJECT: ${{ vars.DEPLOY_PROJECT }}
+      SERVICE: ${{ vars.DEPLOY_SERVICE || 'baby-plotter' }}
+    steps:
+      - name: Check configuration
+        run: |
+          if [ -z "$COMPOSE_FILE" ]; then
+            echo "::error::Set the DEPLOY_COMPOSE_FILE repository variable to the compose file's path inside the runner."
+            exit 1
+          fi
+          if [ ! -f "$COMPOSE_FILE" ]; then
+            echo "::error::$COMPOSE_FILE does not exist inside the runner. Mount the compose folder into the runner at the same path as on the NAS."
+            exit 1
+          fi
+          docker compose version
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pull and restart ${{ env.SERVICE }}
+        run: |
+          compose() { docker compose -f "$COMPOSE_FILE" ${PROJECT:+-p "$PROJECT"} "$@"; }
+          compose pull "$SERVICE"
+          compose up -d --no-deps "$SERVICE"
+          echo "CONTAINER_ID=$(compose ps -q "$SERVICE")" >> "$GITHUB_ENV"
+      - name: Wait until healthy
+        run: |
+          for _ in $(seq 1 45); do
+            status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER_ID")
+            state=$(docker inspect -f '{{.State.Status}}' "$CONTAINER_ID")
+            # Without a health check (e.g. `healthcheck: disable`), running is as good as it gets.
+            if [ "$status" = healthy ] || { [ "$status" = none ] && [ "$state" = running ]; }; then
+              echo "Running $(docker inspect -f '{{.Config.Image}} ({{.Image}})' "$CONTAINER_ID")"
+              exit 0
+            fi
+            if [ "$status" = unhealthy ] || [ "$state" = exited ]; then break; fi
+            sleep 2
+          done
+          echo "::error::$SERVICE did not become healthy (last status: $status)."
+          docker logs --tail 50 "$CONTAINER_ID"
+          exit 1

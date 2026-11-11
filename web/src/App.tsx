@@ -29,6 +29,7 @@ export function App() {
   const [location, navigate] = useLocation();
   const close = () => setDialog(null);
   const kidList = kids.data ?? [];
+  const loadError = kids.error ?? entries.error;
 
   return (
     <DialogContext.Provider value={setDialog}>
@@ -67,9 +68,9 @@ export function App() {
       </header>
 
       <main id="main" className="page">
-        {kids.error || entries.error ? (
+        {loadError ? (
           <p className="notice notice-error" role="alert">
-            {(kids.error ?? entries.error)!.message}
+            {loadError.message}
           </p>
         ) : kids.isPending || entries.isPending ? null : (
           <Switch>
@@ -100,12 +101,21 @@ export function App() {
         )}
       </main>
 
-      <Dialog open={dialog?.kind === "entry"} title={dialog?.kind === "entry" && dialog.entry ? "Edit measurement" : "Add measurement"} onClose={close} wide>
+      <Dialog
+        open={dialog?.kind === "entry"}
+        title={dialog?.kind === "entry" && dialog.entry ? "Edit measurement" : "Add measurement"}
+        onClose={close}
+        wide
+      >
         {dialog?.kind === "entry" && (
           <EntryForm kids={kidList} entries={entries.data ?? []} initial={dialog} onDone={close} />
         )}
       </Dialog>
-      <Dialog open={dialog?.kind === "kid"} title={dialog?.kind === "kid" && dialog.kid ? `Edit ${dialog.kid.name}` : "Add a kid"} onClose={close}>
+      <Dialog
+        open={dialog?.kind === "kid"}
+        title={dialog?.kind === "kid" && dialog.kid ? `Edit ${dialog.kid.name}` : "Add a kid"}
+        onClose={close}
+      >
         {dialog?.kind === "kid" && (
           <KidForm
             kid={dialog.kid}

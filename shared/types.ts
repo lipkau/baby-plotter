@@ -30,12 +30,6 @@ export interface Entry {
 
 export type EntryInput = Omit<Entry, "id">;
 
-export const METRIC_FIELD = {
-  weight: "weightKg",
-  length: "lengthCm",
-  head: "headCm",
-} as const satisfies Record<Metric, keyof Entry>;
-
 export interface BabyBuddyChild {
   id: number;
   name: string;
@@ -54,10 +48,7 @@ export interface BabyBuddyImportRequest {
   token: string;
   /** Baby Buddy stores numbers without units. */
   weightUnit: "kg" | "g";
-  children: Array<
-    | { babyBuddyId: number; kidId: number }
-    | { babyBuddyId: number; create: KidInput }
-  >;
+  children: Array<{ babyBuddyId: number; kidId: number } | { babyBuddyId: number; create: KidInput }>;
 }
 
 export interface BabyBuddyImportResult {

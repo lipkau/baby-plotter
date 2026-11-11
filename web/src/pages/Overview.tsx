@@ -3,14 +3,14 @@ import { Link } from "wouter";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
 import { RangeControl, ReferenceControl, useRange, useReferenceSet } from "../components/ChartControls.tsx";
 import { EntryTable } from "../components/EntryTable.tsx";
-import { GrowthChart, type ChartSeries } from "../components/GrowthChart.tsx";
+import { type ChartSeries, GrowthChart } from "../components/GrowthChart.tsx";
 import { Control, Icon, KidDot, LineKey, Segmented } from "../components/ui.tsx";
 import { useOpenDialog } from "../dialogs.tsx";
-import { REFERENCE_SETS, SOURCES, formatPercentile, normalCdf, sourcesInRange } from "../growth/reference.ts";
-import { ageDays, formatAge, isPreterm, todayIso, type AgeBasis } from "../lib/age.ts";
-import { METRICS, METRIC_INFO, formatValue, formatZ, metricValue } from "../lib/format.ts";
+import { formatPercentile, normalCdf, REFERENCE_SETS, SOURCES, sourcesInRange } from "../growth/reference.ts";
+import { type AgeBasis, formatAgeOn, isPreterm, todayIso } from "../lib/age.ts";
+import { formatValue, formatZ, METRIC_INFO, METRICS, metricValue } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
-import { interpolate, kidPoints, latest, xDomain, type PlotPoint } from "../lib/series.ts";
+import { interpolate, kidPoints, latest, type PlotPoint, xDomain } from "../lib/series.ts";
 import { useSetting } from "../lib/settings.ts";
 
 type Mode = "z" | "value";
@@ -35,7 +35,14 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
     color: kidColor(k.color),
     points: pointsByKid.get(k.id) ?? [],
   }));
-  const domain = useMemo(() => xDomain(series.flatMap((s) => s.points), range), [series, range]);
+  const domain = useMemo(
+    () =>
+      xDomain(
+        series.flatMap((s) => s.points),
+        range,
+      ),
+    [series, range],
+  );
 
   if (!kids.length) return <Welcome onAdd={() => openDialog({ kind: "kid" })} />;
 
@@ -46,7 +53,10 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
   const pcts = REFERENCE_SETS[set].percentiles;
   const sources = sharedSex ? sourcesInRange(set, metric, sharedSex, domain[0], domain[1]) : [];
   const ageWord = basis === "corrected" && anyCorrection ? "corrected age" : "age";
-  const title = mode === "z" ? `${METRIC_INFO[metric].label} percentile by ${ageWord}` : `${METRIC_INFO[metric].label} by ${ageWord}`;
+  const title =
+    mode === "z"
+      ? `${METRIC_INFO[metric].label} percentile by ${ageWord}`
+      : `${METRIC_INFO[metric].label} by ${ageWord}`;
 
   const toggle = (id: number) => {
     const next = new Set(hidden);
@@ -73,7 +83,11 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
             value={mode}
             onChange={setMode}
             options={[
-              { value: "z", label: "Percentile", title: "Position relative to the reference; compares boys and girls fairly" },
+              {
+                value: "z",
+                label: "Percentile",
+                title: "Position relative to the reference; compares boys and girls fairly",
+              },
               { value: "value", label: "Value", title: "Raw kilograms or centimetres" },
             ]}
           />
@@ -107,7 +121,7 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
                 <li key={k.id} className={hidden.has(k.id) ? "kid-row kid-row-off" : "kid-row"}>
                   <label className="kid-toggle" title={hidden.has(k.id) ? `Show ${k.name}` : `Hide ${k.name}`}>
                     <input type="checkbox" checked={!hidden.has(k.id)} onChange={() => toggle(k.id)} />
-                    <KidDot color={kidColor(k.color)} />
+                    <KidDot color={kidColor(k.color)} hollow={hidden.has(k.id)} />
                     <span className="sr-only">Show {k.name} in chart</span>
                   </label>
                   <div className="kid-row-text">
@@ -115,8 +129,8 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
                       {k.name}
                     </Link>
                     <span className="subtle">
-                      {formatAge(ageDays(k, today, "actual"))}
-                      {corrected && `, ${formatAge(ageDays(k, today, "corrected"))} corrected`}
+                      {formatAgeOn(k, today, "actual")}
+                      {corrected && `, ${formatAgeOn(k, today, "corrected")} corrected`}
                     </span>
                   </div>
                   <div className="kid-row-value">
@@ -157,10 +171,10 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
             zeroLabel={basis === "corrected" && anyCorrection ? "Due" : "Birth"}
             ariaLabel={title}
             showEvents={false}
-            emptyText={visible.length ? `No ${METRIC_INFO[metric].label.toLowerCase()} measurements yet` : "All kids are hidden"}
-            renderTooltip={(p) => (
-              <CompareTooltip point={p} metric={metric} mode={mode} series={series} />
-            )}
+            emptyText={
+              visible.length ? `No ${METRIC_INFO[metric].label.toLowerCase()} measurements yet` : "All kids are hidden"
+            }
+            renderTooltip={(p) => <CompareTooltip point={p} metric={metric} mode={mode} series={series} />}
           />
           <p className="chart-foot">
             {mode === "z"
@@ -189,15 +203,24 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
   );
 }
 
-function CompareTooltip({ point, metric, mode, series }: { point: PlotPoint; metric: Metric; mode: Mode; series: ChartSeries[] }) {
+function CompareTooltip({
+  point,
+  metric,
+  mode,
+  series,
+}: {
+  point: PlotPoint;
+  metric: Metric;
+  mode: Mode;
+  series: ChartSeries[];
+}) {
   const { kid, entry, score } = point;
   const others = series
     .filter((s) => s.id !== String(kid.id))
-    .map((s) => ({
-      s,
-      v: interpolate(s.points, point.x, (p) => (mode === "z" ? (p.score?.z ?? null) : p.value)),
-    }))
-    .filter((o) => o.v !== null);
+    .flatMap((s) => {
+      const v = interpolate(s.points, point.x, (p) => (mode === "z" ? (p.score?.z ?? null) : p.value));
+      return v === null ? [] : [{ s, v }];
+    });
   return (
     <>
       <p className="tt-value">{formatValue(metric, point.value)}</p>
@@ -207,7 +230,7 @@ function CompareTooltip({ point, metric, mode, series }: { point: PlotPoint; met
         </p>
       )}
       <p className="tt-line tt-muted">
-        {kid.name}, {formatAge(point.x)}
+        {kid.name}, {formatAgeOn(kid, entry.date, point.basis)}
         {point.basis === "corrected" && isPreterm(kid) ? " corrected" : ""}
         {entry.event && `, ${entry.event}`}
       </p>
@@ -217,7 +240,8 @@ function CompareTooltip({ point, metric, mode, series }: { point: PlotPoint; met
           {others.map(({ s, v }) => (
             <p key={s.id} className="tt-line">
               <LineKey color={s.color} />
-              {mode === "z" ? formatPercentile(normalCdf(v!) * 100) : formatValue(metric, v!)} <span className="tt-muted">{s.label}</span>
+              {mode === "z" ? formatPercentile(normalCdf(v) * 100) : formatValue(metric, v)}{" "}
+              <span className="tt-muted">{s.label}</span>
             </p>
           ))}
         </div>
@@ -231,8 +255,8 @@ function Welcome({ onAdd }: { onAdd: () => void }) {
     <section className="welcome">
       <h1>Plot how your kids grow</h1>
       <p>
-        Add each kid with their birth date, and their due date if they arrived early. Then record weight, length and head
-        circumference to see them against WHO or German percentile curves, at actual or corrected age.
+        Add each kid with their birth date, and their due date if they arrived early. Then record weight, length and
+        head circumference to see them against WHO or German percentile curves, at actual or corrected age.
       </p>
       <div className="welcome-actions">
         <button type="button" className="button button-primary" onClick={onAdd}>

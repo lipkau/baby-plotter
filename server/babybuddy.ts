@@ -3,9 +3,10 @@ import type {
   BabyBuddyImportRequest,
   BabyBuddyImportResult,
   EntryInput,
+  Kid,
   Metric,
 } from "../shared/types.ts";
-import { transaction, type Db } from "./db.ts";
+import { type Db, transaction } from "./db.ts";
 import type { Repo } from "./repo.ts";
 import { entrySchema } from "./schemas.ts";
 
@@ -89,15 +90,17 @@ const childName = (c: BbChild) => [c.first_name, c.last_name].filter(Boolean).jo
 
 /** Baby Buddy has no units; a median above 250 can only be grams. */
 function guessWeightUnit(weights: BbMeasurement[]): "kg" | "g" {
-  const values = weights.map((w) => Number(w.weight)).filter((v) => v > 0).sort((a, b) => a - b);
+  const values = weights
+    .map((w) => Number(w.weight))
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
   if (!values.length) return "kg";
   return values[Math.floor(values.length / 2)] > 250 ? "g" : "kg";
 }
 
 export async function previewBabyBuddy(url: string, token: string) {
   const { children, measurements } = await fetchEverything(url, token);
-  const count = (metric: Metric, child: number) =>
-    measurements[metric].filter((m) => m.child === child).length;
+  const count = (metric: Metric, child: number) => measurements[metric].filter((m) => m.child === child).length;
   return {
     weightUnit: guessWeightUnit(measurements.weight),
     children: children.map(
@@ -113,11 +116,7 @@ export async function previewBabyBuddy(url: string, token: string) {
 
 const FIELD = { weight: "weightKg", length: "lengthCm", head: "headCm" } as const;
 
-export async function importBabyBuddy(
-  db: Db,
-  repo: Repo,
-  req: BabyBuddyImportRequest,
-): Promise<BabyBuddyImportResult> {
+export async function importBabyBuddy(db: Db, repo: Repo, req: BabyBuddyImportRequest): Promise<BabyBuddyImportResult> {
   const { children, measurements } = await fetchEverything(req.url, req.token);
   const known = new Set(children.map((c) => c.id));
   const missing = req.children.find((c) => !known.has(c.babyBuddyId));
@@ -127,15 +126,16 @@ export async function importBabyBuddy(
     const result: BabyBuddyImportResult = { kidsCreated: 0, entriesCreated: 0, entriesUpdated: 0, valuesSkipped: 0 };
     const createdIds = new Set<number>();
     for (const mapping of req.children) {
-      let kidId: number;
+      let kid: Kid;
       if ("create" in mapping) {
-        kidId = repo.createKid(mapping.create).id;
+        kid = repo.createKid(mapping.create);
         result.kidsCreated++;
       } else {
-        if (!repo.getKid(mapping.kidId)) throw new BabyBuddyError(`Kid ${mapping.kidId} does not exist`);
-        kidId = mapping.kidId;
+        const existing = repo.getKid(mapping.kidId);
+        if (!existing) throw new BabyBuddyError(`Kid ${mapping.kidId} does not exist`);
+        kid = existing;
       }
-      const birthDate = repo.getKid(kidId)!.birthDate;
+      const { id: kidId, birthDate } = kid;
 
       for (const metric of Object.keys(ENDPOINTS) as Metric[]) {
         const field = FIELD[metric];
@@ -151,8 +151,9 @@ export async function importBabyBuddy(
             continue;
           }
           merged[field] = Math.round(value * 1000) / 1000;
-          merged.event ??= m.tags?.[0] ?? null;
-          merged.note ??= m.notes || null;
+          // Shorten to the entry limits rather than lose the measurement over a long tag or note.
+          merged.event ??= m.tags?.[0]?.trim().slice(0, 40) || null;
+          merged.note ??= m.notes?.trim().slice(0, 500) || null;
 
           const parsed = entrySchema.safeParse(merged);
           if (!parsed.success || m.date < birthDate) {

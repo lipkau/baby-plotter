@@ -1,7 +1,7 @@
-import { useId, useState, type FormEvent } from "react";
+import { type FormEvent, useId, useState } from "react";
 import type { Kid, Sex } from "../../../shared/types.ts";
 import { RequestError, useDeleteKid, useSaveKid } from "../api.ts";
-import { TERM_DAYS, dayNumber, formatGestationalAge, todayIso } from "../lib/age.ts";
+import { dayNumber, formatGestationalAge, TERM_DAYS, todayIso } from "../lib/age.ts";
 import { KID_COLORS } from "../lib/palette.ts";
 import { Field, Segmented } from "./ui.tsx";
 
@@ -46,7 +46,14 @@ export function KidForm({ kid, onDone }: Props) {
   return (
     <form className="form" onSubmit={submit} noValidate>
       <Field label="Name" htmlFor={`${id}-name`} error={issues.name}>
-        <input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoComplete="off" />
+        <input
+          id={`${id}-name`}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={60}
+          required
+          autoComplete="off"
+        />
       </Field>
 
       <div className={issues.sex ? "field field-error" : "field"}>
@@ -60,12 +67,23 @@ export function KidForm({ kid, onDone }: Props) {
             { value: "male", label: "Boy" },
           ]}
         />
-        {issues.sex ? <p className="field-message">{issues.sex}</p> : <p className="field-hint">Boys and girls have separate growth curves.</p>}
+        {issues.sex ? (
+          <p className="field-message">{issues.sex}</p>
+        ) : (
+          <p className="field-hint">Boys and girls have separate growth curves.</p>
+        )}
       </div>
 
       <div className="form-row">
         <Field label="Birth date" htmlFor={`${id}-birth`} error={issues.birthDate}>
-          <input id={`${id}-birth`} type="date" value={birthDate} max={todayIso()} onChange={(e) => setBirthDate(e.target.value)} required />
+          <input
+            id={`${id}-birth`}
+            type="date"
+            value={birthDate}
+            max={todayIso()}
+            onChange={(e) => setBirthDate(e.target.value)}
+            required
+          />
         </Field>
         <Field
           label="Due date"
@@ -82,7 +100,13 @@ export function KidForm({ kid, onDone }: Props) {
         <div className="swatches">
           {KID_COLORS.map((c, i) => (
             <label key={c.hex} className="swatch" title={c.name}>
-              <input type="radio" name={`${id}-color`} checked={color === i} onChange={() => setColor(i)} aria-label={c.name} />
+              <input
+                type="radio"
+                name={`${id}-color`}
+                checked={color === i}
+                onChange={() => setColor(i)}
+                aria-label={c.name}
+              />
               <span style={{ background: c.hex }} />
             </label>
           ))}
@@ -90,7 +114,11 @@ export function KidForm({ kid, onDone }: Props) {
         {color === undefined && <p className="field-hint">Leave empty to pick the next unused colour.</p>}
       </fieldset>
 
-      {save.error && !Object.keys(issues).length && <p className="form-error" role="alert">{save.error.message}</p>}
+      {save.error && !Object.keys(issues).length && (
+        <p className="form-error" role="alert">
+          {save.error.message}
+        </p>
+      )}
 
       <footer className="form-actions">
         {kid && (

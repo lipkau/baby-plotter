@@ -1,6 +1,6 @@
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
-import { score, type ReferenceSetId, type Score } from "../growth/reference.ts";
-import { ageDays, type AgeBasis } from "./age.ts";
+import { type ReferenceSetId, type Score, score } from "../growth/reference.ts";
+import { type AgeBasis, ageDays } from "./age.ts";
 import { metricValue } from "./format.ts";
 
 export interface PlotPoint {

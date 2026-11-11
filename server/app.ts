@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { type Context, Hono } from "hono";
 import { basicAuth } from "hono/basic-auth";
 import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
@@ -8,22 +8,22 @@ import type { ApiError } from "../shared/types.ts";
 import { BabyBuddyError, importBabyBuddy, previewBabyBuddy } from "./babybuddy.ts";
 import type { Db } from "./db.ts";
 import { createRepo } from "./repo.ts";
-import {
-  babyBuddyConnectSchema,
-  babyBuddyImportSchema,
-  entrySchema,
-  formatIssues,
-  kidSchema,
-} from "./schemas.ts";
+import { babyBuddyConnectSchema, babyBuddyImportSchema, entrySchema, formatIssues, kidSchema } from "./schemas.ts";
 
 export interface AppOptions {
   db: Db;
   auth?: { username: string; password: string };
 }
 
-const fail = (c: Context, status: 400 | 404 | 422 | 502, body: ApiError) => c.json(body, status);
+const fail = (c: Context, status: 400 | 404 | 415 | 422 | 502, body: ApiError) => c.json(body, status);
 
 async function parse<T>(c: Context, schema: ZodType<T>): Promise<{ data: T } | { response: Response }> {
+  // Cross-site forms can only send form or text/plain bodies, and cross-site scripts need a CORS
+  // preflight for JSON, which this API never grants. Requiring JSON therefore blocks CSRF, and
+  // unlike an Origin check it keeps working behind a TLS-terminating reverse proxy.
+  if (!/^application\/json\b/i.test(c.req.header("content-type") ?? "")) {
+    return { response: fail(c, 415, { error: "Send the request body as JSON (Content-Type: application/json)" }) };
+  }
   const json = await c.req.json().catch(() => undefined);
   if (json === undefined) return { response: fail(c, 400, { error: "Request body must be JSON" }) };
   const result = schema.safeParse(json);
@@ -87,7 +87,10 @@ export function createApp({ db, auth }: AppOptions) {
     const p = await parse(c, entrySchema);
     if ("response" in p) return p;
     const kid = repo.getKid(p.data.kidId);
-    if (!kid) return { response: fail(c, 422, { error: "Kid not found", issues: [{ path: "kidId", message: "Choose a kid" }] }) };
+    if (!kid)
+      return {
+        response: fail(c, 422, { error: "Kid not found", issues: [{ path: "kidId", message: "Choose a kid" }] }),
+      };
     if (p.data.date < kid.birthDate) {
       return {
         response: fail(c, 422, {
@@ -119,8 +122,16 @@ export function createApp({ db, auth }: AppOptions) {
   });
 
   api.get("/export", (c) => {
-    c.header("Content-Disposition", `attachment; filename="baby-plotter-${new Date().toISOString().slice(0, 10)}.json"`);
-    return c.json({ version: 1, exportedAt: new Date().toISOString(), kids: repo.listKids(), entries: repo.listEntries() });
+    c.header(
+      "Content-Disposition",
+      `attachment; filename="baby-plotter-${new Date().toISOString().slice(0, 10)}.json"`,
+    );
+    return c.json({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      kids: repo.listKids(),
+      entries: repo.listEntries(),
+    });
   });
 
   api.post("/import/babybuddy/preview", async (c) => {

@@ -31,8 +31,33 @@ export function daysEarly(kid: Kid): number {
  * equals actual age.
  */
 export function ageDays(kid: Kid, date: string, basis: AgeBasis): number {
-  const origin = basis === "corrected" && isPreterm(kid) ? kid.dueDate! : kid.birthDate;
-  return dayNumber(date) - dayNumber(origin);
+  return dayNumber(date) - dayNumber(ageOrigin(kid, basis));
+}
+
+function ageOrigin(kid: Kid, basis: AgeBasis): string {
+  return basis === "corrected" && isPreterm(kid) && kid.dueDate ? kid.dueDate : kid.birthDate;
+}
+
+/**
+ * A kid's age on a date, counting calendar months so that birthdays and "month-days"
+ * read as whole months (1 Mar to 1 Mar is 12 months, not "11 mo 4 wk").
+ */
+export function formatAgeOn(kid: Kid, date: string, basis: AgeBasis): string {
+  const days = ageDays(kid, date, basis);
+  if (days < 13 * 7) return formatAge(days);
+  const [y1, m1, d1] = ageOrigin(kid, basis).split("-").map(Number);
+  const [y2, m2, d2] = date.split("-").map(Number);
+  const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+  // The month-day reached after `months` months, clamped to short months (31 Jan + 1 mo = 28 Feb).
+  const anchorMonth = m1 - 1 + months;
+  const anchorYear = y1 + Math.floor(anchorMonth / 12);
+  const anchorMonthIndex = ((anchorMonth % 12) + 12) % 12;
+  const lastDay = new Date(Date.UTC(anchorYear, anchorMonthIndex + 1, 0)).getUTCDate();
+  const anchor = Date.UTC(anchorYear, anchorMonthIndex, Math.min(d1, lastDay)) / DAY_MS;
+  const weeks = Math.floor((dayNumber(date) - anchor) / 7);
+  if (months < 24) return `${months} mo${weeks ? ` ${weeks} wk` : ""}`;
+  const rest = months % 12;
+  return `${Math.floor(months / 12)} y${rest ? ` ${rest} mo` : ""}`;
 }
 
 /** Gestational age at birth in days, if a due date is known. */
@@ -51,6 +76,7 @@ export function formatGestationalAge(days: number): string {
   return `${Math.floor(days / 7)}+${days % 7}`;
 }
 
+/** A duration in days: days, then weeks, then 30.4-day months. Prefer formatAgeOn for ages. */
 export function formatAge(days: number): string {
   const sign = days < 0 ? "−" : "";
   const d = Math.abs(Math.round(days));

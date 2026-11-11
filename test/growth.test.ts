@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import {
-  normalCdf,
-  normalQuantile,
-  percentileCurve,
-  score,
-  sourcesInRange,
-} from "../web/src/growth/reference.ts";
-import { ageDays, formatAge, formatGestationalAge, gestationalAgeDays, isPreterm } from "../web/src/lib/age.ts";
 import type { Kid } from "../shared/types.ts";
+import { normalCdf, normalQuantile, percentileCurve, score, sourcesInRange } from "../web/src/growth/reference.ts";
+import {
+  ageDays,
+  formatAge,
+  formatAgeOn,
+  formatGestationalAge,
+  gestationalAgeDays,
+  isPreterm,
+} from "../web/src/lib/age.ts";
 
 const zOf = (p: number) => normalQuantile(p / 100);
 const at = (metric: "weight" | "length" | "head", sex: "male" | "female", age: number, p: number) =>
@@ -101,6 +102,18 @@ describe("age arithmetic", () => {
     const term: Kid = { ...twin, birthDate: "2026-04-15" };
     expect(isPreterm(term)).toBe(false);
     expect(ageDays(term, "2026-05-01", "corrected")).toBe(16);
+  });
+
+  it("counts calendar months, so birthdays are whole months and years", () => {
+    const born = { ...twin, birthDate: "2026-03-01", dueDate: null };
+    expect(formatAgeOn(born, "2027-03-01", "actual")).toBe("12 mo");
+    expect(formatAgeOn(born, "2028-03-01", "actual")).toBe("2 y");
+    expect(formatAgeOn(born, "2026-07-01", "actual")).toBe("4 mo");
+    expect(formatAgeOn(born, "2026-07-16", "actual")).toBe("4 mo 2 wk");
+    expect(formatAgeOn(born, "2026-04-15", "actual")).toBe("6 wk 3 d");
+    const endOfMonth = { ...born, birthDate: "2026-01-31" };
+    expect(formatAgeOn(endOfMonth, "2026-05-30", "actual")).toBe("3 mo 4 wk");
+    expect(formatAgeOn(twin, "2027-04-19", "corrected")).toBe("12 mo");
   });
 
   it("formats ages", () => {

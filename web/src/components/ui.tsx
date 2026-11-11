@@ -1,26 +1,29 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 
+/** A radio group drawn as a segmented control; native radios give arrow-key support. */
 export function Segmented<T extends string>(props: {
   label: string;
   value: T;
   options: ReadonlyArray<{ value: T; label: ReactNode; title?: string }>;
   onChange: (v: T) => void;
 }) {
+  const name = useId();
   return (
-    <div className="segmented" role="radiogroup" aria-label={props.label}>
+    <fieldset className="segmented">
+      <legend className="sr-only">{props.label}</legend>
       {props.options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === props.value}
-          title={o.title}
-          onClick={() => props.onChange(o.value)}
-        >
-          {o.label}
-        </button>
+        <label key={o.value} title={o.title}>
+          <input
+            type="radio"
+            name={name}
+            value={o.value}
+            checked={o.value === props.value}
+            onChange={() => props.onChange(o.value)}
+          />
+          <span>{o.label}</span>
+        </label>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -33,7 +36,13 @@ export function Control(props: { label: string; children: ReactNode }) {
   );
 }
 
-export function Dialog(props: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Dialog(props: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -42,6 +51,7 @@ export function Dialog(props: { open: boolean; title: string; onClose: () => voi
     if (!props.open && el.open) el.close();
   }, [props.open]);
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape already closes a native dialog; the click only handles the backdrop.
     <dialog
       ref={ref}
       className={props.wide ? "dialog dialog-wide" : "dialog"}
@@ -64,7 +74,13 @@ export function Dialog(props: { open: boolean; title: string; onClose: () => voi
   );
 }
 
-export function Field(props: { label: string; hint?: ReactNode; error?: string; htmlFor: string; children: ReactNode }) {
+export function Field(props: {
+  label: string;
+  hint?: ReactNode;
+  error?: string;
+  htmlFor: string;
+  children: ReactNode;
+}) {
   return (
     <div className={props.error ? "field field-error" : "field"}>
       <label htmlFor={props.htmlFor}>{props.label}</label>
@@ -80,8 +96,12 @@ export function Field(props: { label: string; hint?: ReactNode; error?: string; 
   );
 }
 
-export function KidDot({ color }: { color: string }) {
-  return <span className="kid-dot" style={{ background: color }} aria-hidden="true" />;
+export function KidDot({ color, hollow }: { color: string; hollow?: boolean }) {
+  return hollow ? (
+    <span className="kid-dot kid-dot-hollow" aria-hidden="true" />
+  ) : (
+    <span className="kid-dot" style={{ background: color }} aria-hidden="true" />
+  );
 }
 
 const ICONS = {
@@ -101,5 +121,7 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
 }
 
 export function LineKey({ color, ghost }: { color: string; ghost?: boolean }) {
-  return <span className={ghost ? "line-key line-key-ghost" : "line-key"} style={{ background: color }} aria-hidden="true" />;
+  return (
+    <span className={ghost ? "line-key line-key-ghost" : "line-key"} style={{ background: color }} aria-hidden="true" />
+  );
 }

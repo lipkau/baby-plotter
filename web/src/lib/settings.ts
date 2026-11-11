@@ -14,7 +14,7 @@ export function useSetting<T extends string>(key: string, fallback: T, allowed: 
   const set = useCallback(
     (v: T) => {
       localStorage.setItem(storageKey, v);
-      listeners.forEach((fn) => fn());
+      for (const fn of listeners) fn();
     },
     [storageKey],
   );

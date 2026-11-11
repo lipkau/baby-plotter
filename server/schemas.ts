@@ -7,8 +7,7 @@ const notInFuture = (iso: string) => !(dayNumber(iso) > Math.floor(Date.now() / 
 
 const isoDate = z.iso.date({ error: "Enter a valid date" });
 const emptyToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
-const optionalText = (max: number) =>
-  z.preprocess(emptyToNull, z.string().trim().max(max).nullable().default(null));
+const optionalText = (max: number) => z.preprocess(emptyToNull, z.string().trim().max(max).nullable().default(null));
 const measurement = (min: number, max: number, unit: string) =>
   z.preprocess(
     emptyToNull,
