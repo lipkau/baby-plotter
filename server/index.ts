@@ -3,20 +3,24 @@ import { join, relative } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.ts";
+import { type AuthConfig, ConfigError, readAuthConfig } from "./auth.ts";
 import { openDb } from "./db.ts";
 
 const port = Number(process.env.PORT ?? 3000);
 const dataDir = process.env.DATA_DIR ?? join(process.cwd(), "data");
 const webDir = join(import.meta.dirname, "..", "web", "dist");
-const { BASIC_AUTH_USER: username, BASIC_AUTH_PASSWORD: password } = process.env;
 
-if (Boolean(username) !== Boolean(password)) {
-  console.error("Set both BASIC_AUTH_USER and BASIC_AUTH_PASSWORD, or neither.");
+let auth: AuthConfig;
+try {
+  auth = readAuthConfig(process.env);
+} catch (err) {
+  if (!(err instanceof ConfigError)) throw err;
+  console.error(`Configuration error: ${err.message}`);
   process.exit(1);
 }
 
 const db = openDb(join(dataDir, "baby-plotter.db"));
-const app = createApp({ db, auth: username && password ? { username, password } : undefined });
+const app = createApp({ db, auth });
 
 if (existsSync(webDir)) {
   const root = relative(process.cwd(), webDir) || ".";
@@ -47,7 +51,9 @@ if (existsSync(webDir)) {
 }
 
 const server = serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`Baby Plotter listening on http://localhost:${info.port} (data in ${dataDir})`);
+  const signIn =
+    auth.mode === "oidc" ? `OIDC via ${auth.issuer.href}` : auth.mode === "basic" ? "basic auth" : "no sign-in";
+  console.log(`Baby Plotter listening on http://localhost:${info.port} (data in ${dataDir}, ${signIn})`);
 });
 
 const shutdown = () => {

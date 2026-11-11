@@ -25,6 +25,18 @@ const MIGRATIONS = [
      CHECK (weight_kg IS NOT NULL OR length_cm IS NOT NULL OR head_cm IS NOT NULL)
    );
    CREATE INDEX entries_kid_date ON entries (kid_id, date);`,
+  // Sessions for OIDC sign-in. The id is a SHA-256 of the cookie value, so a copy of the
+  // database does not contain usable session tokens.
+  `CREATE TABLE sessions (
+     id TEXT PRIMARY KEY,
+     sub TEXT NOT NULL,
+     name TEXT NOT NULL,
+     email TEXT,
+     id_token TEXT,
+     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+     expires_at INTEGER NOT NULL
+   );
+   CREATE INDEX sessions_expires ON sessions (expires_at);`,
 ];
 
 export type Db = DatabaseSync;

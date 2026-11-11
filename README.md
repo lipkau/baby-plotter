@@ -27,8 +27,11 @@ services:
       - baby-plotter-data:/data
     environment:
       TZ: Europe/Berlin
-      # BASIC_AUTH_USER: parent
-      # BASIC_AUTH_PASSWORD: change-me
+      # Sign in with authentik; see "Sign-in" below.
+      # APP_URL: https://babyplotter.example.com
+      # OIDC_ISSUER: https://authentik.example.com/application/o/baby-plotter/
+      # OIDC_CLIENT_ID: ...
+      # OIDC_CLIENT_SECRET: ...
 
 volumes:
   baby-plotter-data:
@@ -48,10 +51,66 @@ outside the deploy job needs `docker login ghcr.io` with a token that can read p
 | `DATA_DIR`                               | `/data` | Where `baby-plotter.db` lives                                            |
 | `BASIC_AUTH_USER`, `BASIC_AUTH_PASSWORD` | unset   | Set both to require a login. `/api/health` stays open for health checks. |
 
+Sign-in with authentik has its own settings, described under "Sign-in" below.
+
 The container runs as the `node` user (uid 1000). With a named volume this just works. If you bind-mount a host folder
 instead, make it writable for uid 1000 first: `chown 1000:1000 ./data`.
 
 Back up by copying the volume, or download a JSON export from **Settings → Backup**.
+
+## Sign-in
+
+The environment picks one of three modes:
+
+- **None** (default): anyone who can reach the app can use it.
+- **Basic auth**: `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`; the browser asks for them.
+- **OpenID Connect**, e.g. authentik: the app shows its own sign-in screen and sends you to authentik. Only the page
+  itself and `/api/health` are reachable without signing in; every other API call needs a session.
+
+Basic auth and OpenID Connect can't be combined.
+
+### Set up authentik
+
+1. In the authentik admin interface, go to **Applications → Providers → Create** and choose **OAuth2/OpenID Provider**:
+   - **Authorization flow**: `default-provider-authorization-implicit-consent` (or the explicit-consent flow if you
+     want a confirmation screen)
+   - **Client type**: Confidential
+   - **Grant types**: make sure **Authorization code** is enabled. Without it, authentik rejects the sign-in with
+     "invalid_request", and the app shows "Sign-in did not complete".
+   - **Redirect URIs**:
+     - `https://babyplotter.example.com/auth/callback`, matching mode Strict, type **Authorization**
+     - `https://babyplotter.example.com/signed-out`, matching mode Strict, type **Logout**, so authentik returns to
+       the app after signing out
+   - **Signing key**: `authentik Self-signed Certificate`
+   - **Scopes**: keep `openid`, `email` and `profile`
+
+2. Under **Applications → Applications → Create**, name it Baby Plotter, use the slug `baby-plotter`, and pick the
+   provider. To control who may sign in, add a binding to your family group under the application's **Policy / Group /
+   User Bindings**. Without bindings, every authentik user can sign in.
+
+3. Give the container the provider's details:
+
+   ```yaml
+   environment:
+     APP_URL: https://babyplotter.example.com
+     OIDC_ISSUER: https://authentik.example.com/application/o/baby-plotter/
+     OIDC_CLIENT_ID: <Client ID from the provider>
+     OIDC_CLIENT_SECRET: ${BABY_PLOTTER_OIDC_SECRET} # keep it in .env
+   ```
+
+| Variable             | Default                | Purpose                                                                                   |
+| -------------------- | ---------------------- | ----------------------------------------------------------------------------------------- |
+| `APP_URL`            | required               | The address you open the app at, origin only. Sign-in returns to `APP_URL/auth/callback`. |
+| `OIDC_ISSUER`        | required               | authentik shows it on the provider page as **OpenID Configuration Issuer**                |
+| `OIDC_CLIENT_ID`     | required               | From the provider                                                                         |
+| `OIDC_CLIENT_SECRET` | unset                  | From the provider; leave unset only for a public client                                   |
+| `OIDC_SCOPES`        | `openid profile email` | Scopes to request                                                                         |
+| `SESSION_DAYS`       | `30`                   | How long you stay signed in without using the app; each day of use extends it             |
+
+The container talks to authentik directly to discover its endpoints and exchange the sign-in code, so `OIDC_ISSUER`
+must be reachable from inside the container, not just from your browser. Sessions live in the database, so you stay
+signed in across restarts and deploys. **Sign out** ends the app's session and then runs authentik's invalidation flow
+for the app.
 
 ## Import from Baby Buddy
 
@@ -177,13 +236,13 @@ npm run typecheck
 npm run lint       # Biome lint and format check; lint:fix applies safe fixes, format formats
 ```
 
-| Path                                 | What lives there                                         |
-| ------------------------------------ | -------------------------------------------------------- |
-| `server/`                            | Hono API, SQLite schema and queries, Baby Buddy importer |
-| `web/src/growth/`                    | Reference tables and the LMS / z-score maths             |
-| `web/src/components/GrowthChart.tsx` | The SVG chart (d3 scales, React rendering)               |
-| `shared/types.ts`                    | Types shared by server and client                        |
-| `scripts/build_reference.py`         | Regenerates `reference-data.json` from the source tables |
+| Path                                 | What lives there                                                  |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `server/`                            | Hono API, SQLite schema and queries, sign-in, Baby Buddy importer |
+| `web/src/growth/`                    | Reference tables and the LMS / z-score maths                      |
+| `web/src/components/GrowthChart.tsx` | The SVG chart (d3 scales, React rendering)                        |
+| `shared/types.ts`                    | Types shared by server and client                                 |
+| `scripts/build_reference.py`         | Regenerates `reference-data.json` from the source tables          |
 
 ### Reference data
 

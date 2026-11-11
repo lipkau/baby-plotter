@@ -166,7 +166,7 @@ describe("Baby Buddy import", () => {
 
 describe("basic auth", () => {
   it("protects the API but not the health check", async () => {
-    const secured = createApp({ db, auth: { username: "u", password: "p" } });
+    const secured = createApp({ db, auth: { mode: "basic", username: "u", password: "p" } });
     expect((await secured.request("/api/kids")).status).toBe(401);
     expect((await secured.request("/api/health")).status).toBe(200);
     const ok = await secured.request("/api/kids", { headers: { Authorization: `Basic ${btoa("u:p")}` } });
