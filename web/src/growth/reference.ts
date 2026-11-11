@@ -31,7 +31,7 @@ export const SOURCES: Record<SourceId, { label: string; citation: string; restri
   },
   kh: {
     label: "Kromeyer-Hauschild",
-    citation: "Kromeyer-Hauschild et al. (2001), with Voigt et al. before term",
+    citation: "Kromeyer-Hauschild et al. (2001); before term, Voigt et al. (1996, births from 1992)",
     restricted: false,
   },
   kiggs: {
@@ -40,6 +40,9 @@ export const SOURCES: Record<SourceId, { label: string; citation: string; restri
     restricted: false,
   },
 };
+
+/** 23+0 weeks of gestation, where the preterm tables start (their first row sits at 23+3). */
+const PRETERM_START = 23 * 7 - 280;
 
 interface SegmentDef {
   table: TableId;
@@ -65,17 +68,17 @@ export const REFERENCE_SETS: Record<ReferenceSetId, ReferenceSet> = {
     percentiles: [3, 15, 50, 85, 97],
     metrics: {
       weight: [
-        { table: "olsen.weight", to: 0 },
+        { table: "olsen.weight", from: PRETERM_START, to: 0 },
         { table: "who2006.weight", from: 0, to: 1826 },
         { table: "who2007.weight", from: 1826 },
       ],
       length: [
-        { table: "olsen.length", to: 0 },
+        { table: "olsen.length", from: PRETERM_START, to: 0 },
         { table: "who2006.length", from: 0, to: 1826 },
         { table: "who2007.length", from: 1826 },
       ],
       head: [
-        { table: "olsen.head", to: 0 },
+        { table: "olsen.head", from: PRETERM_START, to: 0 },
         { table: "who2006.head", from: 0 },
       ],
     },
@@ -85,10 +88,10 @@ export const REFERENCE_SETS: Record<ReferenceSetId, ReferenceSet> = {
     description: "Kromeyer-Hauschild for weight and length, KiGGS for head circumference from 4 months.",
     percentiles: [3, 10, 50, 90, 97],
     metrics: {
-      weight: [{ table: "kh.weight" }],
-      length: [{ table: "kh.length" }],
+      weight: [{ table: "kh.weight", from: PRETERM_START }],
+      length: [{ table: "kh.length", from: PRETERM_START }],
       head: [
-        { table: "olsen.head", to: 0 },
+        { table: "olsen.head", from: PRETERM_START, to: 0 },
         { table: "who2006.head", from: 0, to: 122 },
         { table: "kiggs.head", from: 122 },
       ],
