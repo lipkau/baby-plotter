@@ -2,24 +2,24 @@ import { useMemo, useState } from "react";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
 import { RangeControl, ReferenceControl, useRange, useReferenceSet } from "../components/ChartControls.tsx";
 import { EntryTable } from "../components/EntryTable.tsx";
-import { GrowthChart, type ChartLink, type ChartSeries } from "../components/GrowthChart.tsx";
+import { type ChartLink, type ChartSeries, GrowthChart } from "../components/GrowthChart.tsx";
 import { Control, Icon, LineKey, Segmented } from "../components/ui.tsx";
 import { useOpenDialog } from "../dialogs.tsx";
-import { REFERENCE_SETS, formatPercentile, sourcesInRange, SOURCES, type Score } from "../growth/reference.ts";
+import { formatPercentile, REFERENCE_SETS, type Score, SOURCES, sourcesInRange } from "../growth/reference.ts";
 import {
+  type AgeBasis,
   ageDays,
   daysEarly,
   formatAge,
-  isPreterm,
   formatDate,
   formatGestationalAge,
   gestationalAgeDays,
+  isPreterm,
   todayIso,
-  type AgeBasis,
 } from "../lib/age.ts";
-import { METRICS, METRIC_INFO, formatValue, formatZ, metricValue } from "../lib/format.ts";
+import { formatValue, formatZ, METRIC_INFO, METRICS, metricValue } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
-import { kidPoints, xDomain, type PlotPoint } from "../lib/series.ts";
+import { kidPoints, type PlotPoint, xDomain } from "../lib/series.ts";
 import { useSetting } from "../lib/settings.ts";
 
 type KidBasis = AgeBasis | "both";
@@ -44,7 +44,9 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
   );
   const domain = useMemo(() => xDomain([...main, ...ghost], range), [main, ghost, range]);
 
-  const series: ChartSeries[] = [{ id: "main", label: primary === "corrected" ? "Corrected age" : "Actual age", color, points: main }];
+  const series: ChartSeries[] = [
+    { id: "main", label: primary === "corrected" ? "Corrected age" : "Actual age", color, points: main },
+  ];
   const links: ChartLink[] = [];
   if (basis === "both") {
     series.unshift({ id: "ghost", label: "Actual age", color, points: ghost, ghost: true });
@@ -54,8 +56,7 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
   const today = todayIso();
   const ga = gestationalAgeDays(kid);
   const latestEntry = [...kidEntries].reverse().find((e) => metricValue(e, metric) !== null);
-  const scoreOf = (e: Entry, m: Metric, b: AgeBasis) =>
-    kidPoints(kid, [e], m, b, set)[0]?.score ?? null;
+  const scoreOf = (e: Entry, m: Metric, b: AgeBasis) => kidPoints(kid, [e], m, b, set)[0]?.score ?? null;
 
   const percentileText = (e: Entry, m: Metric) => {
     const parts: string[] = [];
@@ -174,7 +175,8 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
           <p className="chart-foot">
             Curves show P{pcts.join(", P")} from {sources.map((s) => SOURCES[s].label).join(", ")}.
             {sources.length > 1 && " Where the source changes, the curves step."}
-            {basis === "both" && " Each measurement appears twice: at actual age (faded) and at corrected age, joined by a line."}
+            {basis === "both" &&
+              " Each measurement appears twice: at actual age (faded) and at corrected age, joined by a line."}
           </p>
         </div>
       </section>
@@ -225,7 +227,15 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function PointTooltip({ point, metric, hasCorrection }: { point: PlotPoint; metric: Metric; hasCorrection: boolean }) {
+export function PointTooltip({
+  point,
+  metric,
+  hasCorrection,
+}: {
+  point: PlotPoint;
+  metric: Metric;
+  hasCorrection: boolean;
+}) {
   const { kid, entry, score } = point;
   return (
     <>

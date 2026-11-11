@@ -1,9 +1,9 @@
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { type FormEvent, useId, useMemo, useState } from "react";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
 import { RequestError, useDeleteEntry, useSaveEntry } from "../api.ts";
-import { REFERENCE_SETS, formatPercentile, score, type ReferenceSetId } from "../growth/reference.ts";
+import { formatPercentile, REFERENCE_SETS, type ReferenceSetId, score } from "../growth/reference.ts";
 import { ageDays, formatAge, isPreterm, todayIso } from "../lib/age.ts";
-import { METRICS, METRIC_INFO, formatNumber, parseDecimal, parseWeightKg } from "../lib/format.ts";
+import { formatNumber, METRIC_INFO, METRICS, parseDecimal, parseWeightKg } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
 import { useSetting } from "../lib/settings.ts";
 import { Field, KidDot } from "./ui.tsx";
@@ -106,12 +106,31 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
           label="Date"
           htmlFor={`${id}-date`}
           error={issues.date}
-          hint={validDate && date >= kid.birthDate ? `${kid.name} was ${formatAge(ageDays(kid, date, "actual"))} old` : undefined}
+          hint={
+            validDate && date >= kid.birthDate
+              ? `${kid.name} was ${formatAge(ageDays(kid, date, "actual"))} old`
+              : undefined
+          }
         >
-          <input id={`${id}-date`} type="date" value={date} max={todayIso()} min={kid.birthDate} onChange={(e) => setDate(e.target.value)} required />
+          <input
+            id={`${id}-date`}
+            type="date"
+            value={date}
+            max={todayIso()}
+            min={kid.birthDate}
+            onChange={(e) => setDate(e.target.value)}
+            required
+          />
         </Field>
         <Field label="Event" htmlFor={`${id}-event`} error={issues.event} hint="Optional, e.g. U3">
-          <input id={`${id}-event`} list={`${id}-events`} value={event} onChange={(e) => setEvent(e.target.value)} maxLength={40} autoComplete="off" />
+          <input
+            id={`${id}-event`}
+            list={`${id}-events`}
+            value={event}
+            onChange={(e) => setEvent(e.target.value)}
+            maxLength={40}
+            autoComplete="off"
+          />
           <datalist id={`${id}-events`}>
             {eventOptions.map((o) => (
               <option key={o} value={o} />
@@ -124,7 +143,13 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
         {METRICS.map((m) => {
           const field = METRIC_INFO[m].field;
           return (
-            <Field key={m} label={`${METRIC_INFO[m].short} (${METRIC_INFO[m].unit})`} htmlFor={`${id}-${m}`} error={issues[field]} hint={hint(m)}>
+            <Field
+              key={m}
+              label={`${METRIC_INFO[m].short} (${METRIC_INFO[m].unit})`}
+              htmlFor={`${id}-${m}`}
+              error={issues[field]}
+              hint={hint(m)}
+            >
               <input
                 id={`${id}-${m}`}
                 inputMode="decimal"
@@ -137,13 +162,19 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
           );
         })}
       </div>
-      <p className="form-note">Fill in whatever was measured. Percentiles use the {REFERENCE_SETS[set].label} reference.</p>
+      <p className="form-note">
+        Fill in whatever was measured. Percentiles use the {REFERENCE_SETS[set].label} reference.
+      </p>
 
       <Field label="Note" htmlFor={`${id}-note`} error={issues.note}>
         <textarea id={`${id}-note`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
       </Field>
 
-      {save.error && !Object.keys(issues).length && <p className="form-error" role="alert">{save.error.message}</p>}
+      {save.error && !Object.keys(issues).length && (
+        <p className="form-error" role="alert">
+          {save.error.message}
+        </p>
+      )}
 
       <footer className="form-actions">
         {editing && (

@@ -5,7 +5,7 @@ import type {
   EntryInput,
   Metric,
 } from "../shared/types.ts";
-import { transaction, type Db } from "./db.ts";
+import { type Db, transaction } from "./db.ts";
 import type { Repo } from "./repo.ts";
 import { entrySchema } from "./schemas.ts";
 
@@ -89,15 +89,17 @@ const childName = (c: BbChild) => [c.first_name, c.last_name].filter(Boolean).jo
 
 /** Baby Buddy has no units; a median above 250 can only be grams. */
 function guessWeightUnit(weights: BbMeasurement[]): "kg" | "g" {
-  const values = weights.map((w) => Number(w.weight)).filter((v) => v > 0).sort((a, b) => a - b);
+  const values = weights
+    .map((w) => Number(w.weight))
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
   if (!values.length) return "kg";
   return values[Math.floor(values.length / 2)] > 250 ? "g" : "kg";
 }
 
 export async function previewBabyBuddy(url: string, token: string) {
   const { children, measurements } = await fetchEverything(url, token);
-  const count = (metric: Metric, child: number) =>
-    measurements[metric].filter((m) => m.child === child).length;
+  const count = (metric: Metric, child: number) => measurements[metric].filter((m) => m.child === child).length;
   return {
     weightUnit: guessWeightUnit(measurements.weight),
     children: children.map(
@@ -113,11 +115,7 @@ export async function previewBabyBuddy(url: string, token: string) {
 
 const FIELD = { weight: "weightKg", length: "lengthCm", head: "headCm" } as const;
 
-export async function importBabyBuddy(
-  db: Db,
-  repo: Repo,
-  req: BabyBuddyImportRequest,
-): Promise<BabyBuddyImportResult> {
+export async function importBabyBuddy(db: Db, repo: Repo, req: BabyBuddyImportRequest): Promise<BabyBuddyImportResult> {
   const { children, measurements } = await fetchEverything(req.url, req.token);
   const known = new Set(children.map((c) => c.id));
   const missing = req.children.find((c) => !known.has(c.babyBuddyId));

@@ -1,11 +1,11 @@
-import type { Entry, Kid } from "../../../shared/types.ts";
-import { formatPercentile, score, type ReferenceSetId } from "../growth/reference.ts";
-import { ageDays, formatAge, formatDate, isPreterm, type AgeBasis } from "../lib/age.ts";
-import { METRICS, METRIC_INFO, formatNumber, metricValue } from "../lib/format.ts";
-import { kidColor } from "../lib/palette.ts";
-import { useOpenDialog } from "../dialogs.tsx";
-import { Icon, KidDot } from "./ui.tsx";
 import { Link } from "wouter";
+import type { Entry, Kid } from "../../../shared/types.ts";
+import { useOpenDialog } from "../dialogs.tsx";
+import { formatPercentile, type ReferenceSetId, score } from "../growth/reference.ts";
+import { type AgeBasis, ageDays, formatAge, formatDate, isPreterm } from "../lib/age.ts";
+import { formatNumber, METRIC_INFO, METRICS, metricValue } from "../lib/format.ts";
+import { kidColor } from "../lib/palette.ts";
+import { Icon, KidDot } from "./ui.tsx";
 
 interface Props {
   kids: Kid[];

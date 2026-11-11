@@ -1,6 +1,12 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
-import type { BabyBuddyImportRequest, BabyBuddyImportResult, BabyBuddyPreview, Kid, Sex } from "../../../shared/types.ts";
-import { RequestError, previewBabyBuddy, useImportBabyBuddy } from "../api.ts";
+import { type FormEvent, useEffect, useId, useState } from "react";
+import type {
+  BabyBuddyImportRequest,
+  BabyBuddyImportResult,
+  BabyBuddyPreview,
+  Kid,
+  Sex,
+} from "../../../shared/types.ts";
+import { previewBabyBuddy, RequestError, useImportBabyBuddy } from "../api.ts";
 import { Field, Icon, KidDot, Segmented } from "../components/ui.tsx";
 import { useOpenDialog } from "../dialogs.tsx";
 import { SOURCES } from "../growth/reference.ts";
@@ -38,7 +44,12 @@ export function SettingsPage({ kids }: { kids: Kid[] }) {
                     {k.sex === "female" ? "Girl" : "Boy"}, born {formatDate(k.birthDate)}
                     {ga !== null && ` at ${formatGestationalAge(ga)} weeks`}
                   </span>
-                  <button type="button" className="icon-button" aria-label={`Edit ${k.name}`} onClick={() => openDialog({ kind: "kid", kid: k })}>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Edit ${k.name}`}
+                    onClick={() => openDialog({ kind: "kid", kid: k })}
+                  >
                     <Icon name="edit" />
                   </button>
                 </li>
@@ -55,7 +66,8 @@ export function SettingsPage({ kids }: { kids: Kid[] }) {
       <section className="settings-section">
         <h2 className="section-title">Backup</h2>
         <p className="subtle measure">
-          Download every kid and measurement as JSON. The database itself lives in the container's <code>/data</code> volume.
+          Download every kid and measurement as JSON. The database itself lives in the container's <code>/data</code>{" "}
+          volume.
         </p>
         <a className="button" href="/api/export" download>
           <Icon name="download" />
@@ -87,7 +99,8 @@ function importSummary(r: BabyBuddyImportResult): string {
   const parts = [`Imported ${plural(r.entriesCreated, "new entry", "new entries")}`];
   if (r.kidsCreated) parts[0] += ` and ${plural(r.kidsCreated, "new kid", "new kids")}`;
   if (r.entriesUpdated) parts.push(`filled in ${plural(r.entriesUpdated, "existing entry", "existing entries")}`);
-  if (r.valuesSkipped) parts.push(`skipped ${plural(r.valuesSkipped, "value", "values")} that were already there or invalid`);
+  if (r.valuesSkipped)
+    parts.push(`skipped ${plural(r.valuesSkipped, "value", "values")} that were already there or invalid`);
   return `${parts.join(", ")}.`;
 }
 
@@ -147,7 +160,12 @@ function BabyBuddyImport({ kids }: { kids: Kid[] }) {
         return m.target === "new"
           ? {
               babyBuddyId: c.id,
-              create: { name: c.name.split(" ")[0] || c.name, sex: m.sex as Sex, birthDate: c.birthDate, dueDate: m.dueDate || null },
+              create: {
+                name: c.name.split(" ")[0] || c.name,
+                sex: m.sex as Sex,
+                birthDate: c.birthDate,
+                dueDate: m.dueDate || null,
+              },
             }
           : { babyBuddyId: c.id, kidId: m.target };
       }),
@@ -171,10 +189,27 @@ function BabyBuddyImport({ kids }: { kids: Kid[] }) {
 
       <form className="form form-inline" onSubmit={connect} noValidate>
         <Field label="Baby Buddy address" htmlFor={`${id}-url`} error={connectError?.issues.url}>
-          <input id={`${id}-url`} type="url" placeholder="https://babybuddy.example.com" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <input
+            id={`${id}-url`}
+            type="url"
+            placeholder="https://babybuddy.example.com"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
         </Field>
-        <Field label="API key" htmlFor={`${id}-token`} error={connectError?.issues.token} hint="In Baby Buddy: your user menu, then API key">
-          <input id={`${id}-token`} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
+        <Field
+          label="API key"
+          htmlFor={`${id}-token`}
+          error={connectError?.issues.token}
+          hint="In Baby Buddy: your user menu, then API key"
+        >
+          <input
+            id={`${id}-token`}
+            type="password"
+            autoComplete="off"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
         </Field>
         <button type="submit" className="button" disabled={connecting}>
           {connecting ? "Connecting…" : "Connect"}
@@ -215,18 +250,25 @@ function BabyBuddyImport({ kids }: { kids: Kid[] }) {
               return (
                 <li key={c.id} className="import-row">
                   <label className="import-include">
-                    <input type="checkbox" checked={m.include} onChange={(e) => update(c.id, { include: e.target.checked })} />
+                    <input
+                      type="checkbox"
+                      checked={m.include}
+                      onChange={(e) => update(c.id, { include: e.target.checked })}
+                    />
                     <span className="row-main">{c.name}</span>
                   </label>
                   <span className="subtle">
-                    Born {formatDate(c.birthDate)}. {c.counts.weight} weights, {c.counts.length} heights, {c.counts.head} head
+                    Born {formatDate(c.birthDate)}. {c.counts.weight} weights, {c.counts.length} heights,{" "}
+                    {c.counts.head} head
                   </span>
                   {m.include && (
                     <div className="import-target">
                       <select
                         aria-label={`Import ${c.name} into`}
                         value={String(m.target)}
-                        onChange={(e) => update(c.id, { target: e.target.value === "new" ? "new" : Number(e.target.value) })}
+                        onChange={(e) =>
+                          update(c.id, { target: e.target.value === "new" ? "new" : Number(e.target.value) })
+                        }
                       >
                         <option value="new">Create a new kid</option>
                         {kids.map((k) => (
@@ -248,7 +290,11 @@ function BabyBuddyImport({ kids }: { kids: Kid[] }) {
                           />
                           <label className="inline-field">
                             <span className="subtle">Due date</span>
-                            <input type="date" value={m.dueDate} onChange={(e) => update(c.id, { dueDate: e.target.value })} />
+                            <input
+                              type="date"
+                              value={m.dueDate}
+                              onChange={(e) => update(c.id, { dueDate: e.target.value })}
+                            />
                           </label>
                         </>
                       )}
@@ -274,7 +320,9 @@ function BabyBuddyImport({ kids }: { kids: Kid[] }) {
           >
             {run.isPending ? "Importing…" : `Import ${chosen.length} ${chosen.length === 1 ? "child" : "children"}`}
           </button>
-          {missingSex && <p className="field-hint">Choose girl or boy for each new kid; Baby Buddy does not store it.</p>}
+          {missingSex && (
+            <p className="field-hint">Choose girl or boy for each new kid; Baby Buddy does not store it.</p>
+          )}
         </div>
       )}
     </section>

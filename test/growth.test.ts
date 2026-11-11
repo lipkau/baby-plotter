@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  normalCdf,
-  normalQuantile,
-  percentileCurve,
-  score,
-  sourcesInRange,
-} from "../web/src/growth/reference.ts";
-import { ageDays, formatAge, formatGestationalAge, gestationalAgeDays, isPreterm } from "../web/src/lib/age.ts";
 import type { Kid } from "../shared/types.ts";
+import { normalCdf, normalQuantile, percentileCurve, score, sourcesInRange } from "../web/src/growth/reference.ts";
+import { ageDays, formatAge, formatGestationalAge, gestationalAgeDays, isPreterm } from "../web/src/lib/age.ts";
 
 const zOf = (p: number) => normalQuantile(p / 100);
 const at = (metric: "weight" | "length" | "head", sex: "male" | "female", age: number, p: number) =>

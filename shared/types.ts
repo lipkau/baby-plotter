@@ -54,10 +54,7 @@ export interface BabyBuddyImportRequest {
   token: string;
   /** Baby Buddy stores numbers without units. */
   weightUnit: "kg" | "g";
-  children: Array<
-    | { babyBuddyId: number; kidId: number }
-    | { babyBuddyId: number; create: KidInput }
-  >;
+  children: Array<{ babyBuddyId: number; kidId: number } | { babyBuddyId: number; create: KidInput }>;
 }
 
 export interface BabyBuddyImportResult {

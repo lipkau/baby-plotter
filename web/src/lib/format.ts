@@ -10,7 +10,11 @@ export const METRIC_INFO: Record<Metric, { label: string; short: string; unit: s
 
 const weightFmt = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 const cmFmt = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const zFmt = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" });
+const zFmt = new Intl.NumberFormat(undefined, {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: "exceptZero",
+});
 
 export const formatNumber = (metric: Metric, v: number) => (metric === "weight" ? weightFmt : cmFmt).format(v);
 export const formatValue = (metric: Metric, v: number) => `${formatNumber(metric, v)} ${METRIC_INFO[metric].unit}`;

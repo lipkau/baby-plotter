@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 export function Segmented<T extends string>(props: {
   label: string;
@@ -33,7 +33,13 @@ export function Control(props: { label: string; children: ReactNode }) {
   );
 }
 
-export function Dialog(props: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Dialog(props: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -64,7 +70,13 @@ export function Dialog(props: { open: boolean; title: string; onClose: () => voi
   );
 }
 
-export function Field(props: { label: string; hint?: ReactNode; error?: string; htmlFor: string; children: ReactNode }) {
+export function Field(props: {
+  label: string;
+  hint?: ReactNode;
+  error?: string;
+  htmlFor: string;
+  children: ReactNode;
+}) {
   return (
     <div className={props.error ? "field field-error" : "field"}>
       <label htmlFor={props.htmlFor}>{props.label}</label>
@@ -101,5 +113,7 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
 }
 
 export function LineKey({ color, ghost }: { color: string; ghost?: boolean }) {
-  return <span className={ghost ? "line-key line-key-ghost" : "line-key"} style={{ background: color }} aria-hidden="true" />;
+  return (
+    <span className={ghost ? "line-key line-key-ghost" : "line-key"} style={{ background: color }} aria-hidden="true" />
+  );
 }

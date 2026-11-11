@@ -1,6 +1,15 @@
 import { scaleLinear } from "d3-scale";
 import { area, curveMonotoneX, line } from "d3-shape";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Metric, Sex } from "../../../shared/types.ts";
 import { normalQuantile, percentileCurve, type ReferenceSetId } from "../growth/reference.ts";
 import { DAYS_PER_MONTH, DAYS_PER_YEAR } from "../lib/age.ts";
@@ -70,7 +79,8 @@ function xTicks(lo: number, hi: number, zeroLabel: string, maxTicks: number): Ti
 
   if (span <= 126) {
     const step = weekStep(span / 7);
-    for (let w = Math.ceil(lo / 7 / step) * step; w * 7 <= hi; w += step) push(w * 7, `${w < 0 ? "−" : ""}${Math.abs(w)} wk`);
+    for (let w = Math.ceil(lo / 7 / step) * step; w * 7 <= hi; w += step)
+      push(w * 7, `${w < 0 ? "−" : ""}${Math.abs(w)} wk`);
     return out;
   }
   if (lo < 0) {
@@ -126,7 +136,11 @@ export function GrowthChart(props: Props) {
     [series, mode],
   );
   const allPoints = useMemo(
-    () => plotted.flatMap((s) => s.points).filter((p) => p.x >= domain[0] && p.x <= domain[1]).sort((a, b) => a.x - b.x),
+    () =>
+      plotted
+        .flatMap((s) => s.points)
+        .filter((p) => p.x >= domain[0] && p.x <= domain[1])
+        .sort((a, b) => a.x - b.x),
     [plotted, domain],
   );
 
@@ -145,8 +159,12 @@ export function GrowthChart(props: Props) {
     return [Math.max(0, lo - pad), hi + pad];
   }, [allPoints, curves, mode]);
 
-  const x = scaleLinear().domain(domain).range([M.left, Math.max(M.left + 1, width - right)]);
-  const y = scaleLinear().domain(yDomain).range([height - M.bottom, M.top]);
+  const x = scaleLinear()
+    .domain(domain)
+    .range([M.left, Math.max(M.left + 1, width - right)]);
+  const y = scaleLinear()
+    .domain(yDomain)
+    .range([height - M.bottom, M.top]);
   if (mode === "value") y.nice(6);
 
   const zTicks = percentiles.map((p) => ({ z: normalQuantile(p / 100), label: `P${p}` }));
@@ -156,7 +174,11 @@ export function GrowthChart(props: Props) {
       : y.ticks(compact ? 5 : 7).map((v) => ({ v, label: String(v) }));
 
   const ticks = width
-    ? spreadTicks(xTicks(domain[0], domain[1], zeroLabel, Math.max(3, Math.floor((width - M.left - right) / 64))), x, 54)
+    ? spreadTicks(
+        xTicks(domain[0], domain[1], zeroLabel, Math.max(3, Math.floor((width - M.left - right) / 64))),
+        x,
+        54,
+      )
     : [];
 
   const dataLine = line<PlotPoint>()
@@ -171,9 +193,7 @@ export function GrowthChart(props: Props) {
     if (mode === "z") {
       const z0 = normalQuantile(lower / 100);
       const z1 = normalQuantile(upper / 100);
-      return [
-        `M${x(domain[0])},${y(z0)}H${x(domain[1])}V${y(z1)}H${x(domain[0])}Z`,
-      ];
+      return [`M${x(domain[0])},${y(z0)}H${x(domain[1])}V${y(z1)}H${x(domain[0])}Z`];
     }
     const lo = curves.find((c) => c.p === lower);
     const hi = curves.find((c) => c.p === upper);
@@ -374,7 +394,12 @@ export function GrowthChart(props: Props) {
             )}
 
             {!allPoints.length && props.emptyText && (
-              <text className="chart-empty" x={(M.left + width - right) / 2} y={(M.top + plotBottom) / 2} textAnchor="middle">
+              <text
+                className="chart-empty"
+                x={(M.left + width - right) / 2}
+                y={(M.top + plotBottom) / 2}
+                textAnchor="middle"
+              >
                 {props.emptyText}
               </text>
             )}

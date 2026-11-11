@@ -11,7 +11,12 @@
   --track-on: #2e2e2e;
   --danger: #e66767;
   --radius: 8px;
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font:
+    14px / 1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   background: var(--bg);
   color: var(--ink-1);
   -webkit-font-smoothing: antialiased;
@@ -172,7 +177,7 @@ code {
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-1);
-  font: 500 13px/1 inherit;
+  font: 500 13px / 1 inherit;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -277,7 +282,7 @@ code {
   border-radius: 6px;
   background: transparent;
   color: var(--ink-2);
-  font: 500 13px/1 inherit;
+  font: 500 13px / 1 inherit;
   cursor: pointer;
 }
 
@@ -1016,7 +1021,9 @@ input::placeholder {
 }
 
 .swatch input:checked + span {
-  box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--ink-1);
+  box-shadow:
+    0 0 0 2px var(--raised),
+    0 0 0 4px var(--ink-1);
 }
 
 /* Dialog */

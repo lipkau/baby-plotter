@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../server/app.ts";
-import { openDb, type Db } from "../server/db.ts";
+import { type Db, openDb } from "../server/db.ts";
 
 let db: Db;
 let app: ReturnType<typeof createApp>;
@@ -112,7 +112,10 @@ describe("Baby Buddy import", () => {
   });
 
   it("previews children with counts and guesses grams", async () => {
-    const res = await app.request("/api/import/babybuddy/preview", json("POST", { url: "https://bb.example", token: "secret" }));
+    const res = await app.request(
+      "/api/import/babybuddy/preview",
+      json("POST", { url: "https://bb.example", token: "secret" }),
+    );
     expect(await res.json()).toEqual({
       weightUnit: "g",
       children: [{ id: 7, name: "Mia L", birthDate: "2026-03-01", counts: { weight: 2, length: 1, head: 0 } }],
@@ -142,7 +145,10 @@ describe("Baby Buddy import", () => {
 
   it("reports a rejected key", async () => {
     vi.stubGlobal("fetch", async () => new Response("{}", { status: 401 }));
-    const res = await app.request("/api/import/babybuddy/preview", json("POST", { url: "https://bb.example", token: "x" }));
+    const res = await app.request(
+      "/api/import/babybuddy/preview",
+      json("POST", { url: "https://bb.example", token: "x" }),
+    );
     expect(res.status).toBe(502);
     expect((await res.json()).error).toMatch(/rejected the API key/);
   });
