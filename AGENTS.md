@@ -20,7 +20,7 @@ Run `npm run lint && npm run typecheck && npm test` before committing. CI runs t
 
 Conventional Commits, such as `fix(growth): place preterm rows mid-week`.
 
-## Images and deployment
+## Images
 
-CI publishes `ghcr.io/lipkau/baby-plotter`. A merge to `main` also deploys it to the NAS through the `deploy` job in
-`.github/workflows/ci.yml`, so treat every merge as a production release.
+CI publishes `ghcr.io/lipkau/baby-plotter`. This repository only publishes images. The deployment lives in
+`lipkau/home.lab`.
