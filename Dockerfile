@@ -24,7 +24,12 @@ COPY package.json ./
 COPY shared ./shared
 COPY server ./server
 COPY --from=build /app/web/dist ./web/dist
-RUN mkdir -p /data && chown node:node /data
+# The server only needs node. Drop the package managers the base image bundles, so their
+# dependencies don't ship (and show up in scans) without ever being used.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data
 EXPOSE 3000
