@@ -167,17 +167,23 @@ Percentiles are for orientation. Talk to your paediatrician about how your kids 
 
 ## CI
 
-`.github/workflows/ci.yml` runs two jobs:
+`.github/workflows/ci.yml` runs these jobs:
 
-| Job                   | Runs on                     | What it does                                                                                                                                                            |
-| --------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lint, typecheck, test | every pull request and push | `biome ci`, `tsc`, Vitest, production build                                                                                                                             |
-| Docker image          | after the checks pass       | Pull requests only build it (amd64). Pushes to `main` publish `ghcr.io/lipkau/baby-plotter:latest` and `sha-…` for amd64 and arm64; `v*` tags also publish the version. |
+| Job                   | Runs on                     | What it does                                                           |
+| --------------------- | --------------------------- | ---------------------------------------------------------------------- |
+| Lint, typecheck, test | every pull request and push | `biome ci`, `tsc`, Vitest, production build                            |
+| Docker image          | after the checks pass       | Builds and pushes `ghcr.io/lipkau/baby-plotter` with the shared action |
+| CI result             | always                      | Fails when another job failed; the one check to require before merging |
 
-Dependabot (`.github/dependabot.yml`) opens update PRs every Monday: npm minor and patch updates grouped into one PR,
-majors one by one, plus the Node base image and the GitHub Actions. Merging any of them publishes a new image like
-every other merge. Node major versions are left to you, so the app stays on an LTS release: bump the `Dockerfile`,
-`.nvmrc` and `engines` together.
+| Build        | Tags                                              |
+| ------------ | ------------------------------------------------- |
+| Pull request | the branch name and `sha-…`, amd64 only           |
+| `main`       | `latest`, `main` and `sha-…`, for amd64 and arm64 |
+
+Renovate (`renovate.json`, extending the shared preset in `lipkau/gh-tools`) opens one update PR on Monday mornings for
+all minor and patch updates, each at least 3 days old. Majors wait for approval in the Dependency Dashboard issue.
+Merging any update publishes a new image like every other merge. Keep Node on an LTS release: when you approve a Node
+major, bump the `Dockerfile`, `.nvmrc` and `engines` together.
 
 This repository only publishes images. The deployment lives in `lipkau/home.lab`.
 
