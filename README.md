@@ -43,7 +43,7 @@ docker compose up -d
 
 Then open <http://localhost:3000>. CI builds the image for `amd64` and `arm64` on every push to `main`. To build it
 yourself instead, replace `image:` with `build: .`. The package is private like the repository, so a host that pulls it
-outside the deploy job needs `docker login ghcr.io` with a token that can read packages.
+needs `docker login ghcr.io` with a token that can read packages.
 
 | Variable                                 | Default | Purpose                                                                  |
 | ---------------------------------------- | ------- | ------------------------------------------------------------------------ |
@@ -165,81 +165,21 @@ P50, P85 and P97, and the German set P3, P10, P50, P90 and P97, matching what ea
 
 Percentiles are for orientation. Talk to your paediatrician about how your kids are growing.
 
-## CI and deployment
+## CI
 
-`.github/workflows/ci.yml` runs three jobs:
+`.github/workflows/ci.yml` runs two jobs:
 
-| Job                   | Runs on                                                                           | What it does                                                                                                                                                            |
-| --------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lint, typecheck, test | every pull request and push                                                       | `biome ci`, `tsc`, Vitest, production build                                                                                                                             |
-| Docker image          | after the checks pass                                                             | Pull requests only build it (amd64). Pushes to `main` publish `ghcr.io/lipkau/baby-plotter:latest` and `sha-…` for amd64 and arm64; `v*` tags also publish the version. |
-| Deploy to NAS         | pushes to `main` and manual runs (Actions → CI → Run workflow), on the NAS runner | `docker compose pull` and `up -d` for the baby-plotter service, then waits for its health check                                                                         |
+| Job                   | Runs on                     | What it does                                                                                                                                                            |
+| --------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint, typecheck, test | every pull request and push | `biome ci`, `tsc`, Vitest, production build                                                                                                                             |
+| Docker image          | after the checks pass       | Pull requests only build it (amd64). Pushes to `main` publish `ghcr.io/lipkau/baby-plotter:latest` and `sha-…` for amd64 and arm64; `v*` tags also publish the version. |
 
 Dependabot (`.github/dependabot.yml`) opens update PRs every Monday: npm minor and patch updates grouped into one PR,
-majors one by one, plus the Node base image and the GitHub Actions. Merging any of them deploys it like every other
-merge. Node major versions are left to you, so the app stays on an LTS release: bump the `Dockerfile`, `.nvmrc` and
-`engines` together.
+majors one by one, plus the Node base image and the GitHub Actions. Merging any of them publishes a new image like
+every other merge. Node major versions are left to you, so the app stays on an LTS release: bump the `Dockerfile`,
+`.nvmrc` and `engines` together.
 
-### Set up the NAS once
-
-The deploy job runs on a self-hosted runner on the NAS and drives your existing compose project, so the compose file
-stays the source of truth.
-
-1. Add the app to the NAS compose file:
-
-   ```yaml
-   baby-plotter:
-     image: ghcr.io/lipkau/baby-plotter:latest
-     container_name: baby-plotter
-     restart: unless-stopped
-     ports:
-       - "3000:3000"
-     volumes:
-       - /share/mnt_volumes/baby-plotter:/data # chown 1000:1000 this folder first
-     environment:
-       TZ: Europe/Berlin
-   ```
-
-2. Create a fine-grained personal access token for the runner: repository access **Only select repositories →
-   baby-plotter**, repository permission **Administration: Read and write** (the runner uses it to register itself).
-   Put it in the NAS `.env` as `GITHUB_RUNNER_TOKEN`.
-
-3. Add the runner next to it. Mount the folder that holds the compose file at the same path it has on the NAS, so
-   `.env` and relative paths resolve the same way:
-
-   ```yaml
-   github-runner:
-     image: myoung34/github-runner:latest
-     container_name: github-runner
-     restart: unless-stopped
-     environment:
-       REPO_URL: https://github.com/lipkau/baby-plotter
-       RUNNER_SCOPE: repo
-       RUNNER_NAME: nas
-       LABELS: baby-plotter-deploy
-       ACCESS_TOKEN: ${GITHUB_RUNNER_TOKEN:?Set GITHUB_RUNNER_TOKEN in .env}
-       CONFIGURED_ACTIONS_RUNNER_FILES_DIR: /runner-data
-     volumes:
-       - /var/run/docker.sock:/var/run/docker.sock
-       - /share/mnt_volumes/github-runner:/runner-data
-       - /path/to/compose-folder:/path/to/compose-folder:ro
-   ```
-
-4. In GitHub, under **Settings → Secrets and variables → Actions → Variables**, add:
-
-   | Variable              | Example                                      | Required                                                |
-   | --------------------- | -------------------------------------------- | ------------------------------------------------------- |
-   | `DEPLOY_COMPOSE_FILE` | `/path/to/compose-folder/docker-compose.yml` | yes                                                     |
-   | `DEPLOY_PROJECT`      | `netalert`                                   | only if the compose project name is not the folder name |
-   | `DEPLOY_SERVICE`      | `baby-plotter`                               | only if you named the service differently               |
-   | `APP_URL`             | `http://nas.local:3000`                      | no; shown as the link on each deployment                |
-
-The runner shows up under **Settings → Actions → Runners**. The first deploy creates a `production` environment, where
-you can add protection rules if you ever want to approve deploys by hand. The job logs in to GHCR with the workflow's
-own token, so the NAS needs no stored registry credentials for deploys.
-
-The runner can control Docker on the NAS, which amounts to root access. Keep the repository private and the runner
-registered to this repository only. Pull requests never reach it: only pushes to `main` run the deploy job.
+This repository only publishes images. The deployment lives in `lipkau/home.lab`.
 
 ## Develop
 
