@@ -43,7 +43,7 @@ jobs:
     steps:
       # No releases yet, so every build of main is `latest`. Switch to `latest: release` (the default)
       # with the first v* tag.
-      - uses: lipkau/gh-tools/actions/container-image@e8890e814bbb58504b95be61aadbfeea101a6c77 # feat/container-image, until container-image/v1.0.0
+      - uses: lipkau/gh-tools/actions/container-image@e3ed36df3d68c66d7ebf27f5ab0d3b0a7cf45af3 # container-image/v1.0.0
         with:
           latest: main
           # arm64 under emulation is slow; pull request images are amd64 only.
