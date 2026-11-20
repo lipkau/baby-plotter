@@ -182,14 +182,14 @@ Percentiles are for orientation. Talk to your paediatrician about how your kids 
 
 Renovate (`renovate.json`, extending the shared preset in `lipkau/gh-tools`) opens one update PR on Monday mornings for
 all minor and patch updates, each at least 3 days old. Majors wait for approval in the Dependency Dashboard issue.
-Merging any update publishes a new image like every other merge. Keep Node on an LTS release: when you approve a Node
-major, bump the `Dockerfile`, `.nvmrc` and `engines` together.
+Merging any update publishes a new image like every other merge. Keep Node on the newest LTS line: when you approve a Node
+major, bump the `Dockerfile`, `.nvmrc` (`lts/<codename>`), `engines` and `@types/node` together.
 
 This repository only publishes images. The deployment lives in `lipkau/home.lab`.
 
 ## Develop
 
-Needs Node 24 (it runs the TypeScript server directly and uses the built-in `node:sqlite`).
+Needs Node 26 (it runs the TypeScript server directly and uses the built-in `node:sqlite`).
 
 ```bash
 nvm use
