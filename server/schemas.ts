@@ -36,6 +36,10 @@ export const kidSchema = z
     { path: ["dueDate"], message: "Due date must put birth between 22 and 44 weeks of gestation" },
   );
 
+export const kidUpdateSchema = kidSchema.safeExtend({
+  ownerIds: z.array(z.number().int().positive()).min(1, "Choose at least one owner").optional(),
+});
+
 export const entrySchema = z
   .object({
     kidId: z.number().int().positive(),

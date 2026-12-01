@@ -1,4 +1,4 @@
-import type { Entry, Metric } from "../../../shared/types.ts";
+import type { Entry, Kid, Metric } from "../../../shared/types.ts";
 
 export const METRICS: Metric[] = ["weight", "length", "head"];
 
@@ -23,6 +23,8 @@ export const formatZ = (z: number) => zFmt.format(z).replace("-", "−");
 export function metricValue(entry: Entry, metric: Metric): number | null {
   return entry[METRIC_INFO[metric].field] as number | null;
 }
+
+export const ownerNames = (kid: Kid) => kid.owners.map((o) => o.name).join(", ") || "Not assigned";
 
 /** Weight inputs accept kg or grams: nobody weighs 250 kg, no baby weighs 250 g. */
 export function isGrams(raw: string): boolean {

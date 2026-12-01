@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
+import { useMe } from "../api.ts";
 import { RangeControl, ReferenceControl, useRange, useReferenceSet } from "../components/ChartControls.tsx";
 import { EntryTable } from "../components/EntryTable.tsx";
 import { type ChartLink, type ChartSeries, GrowthChart } from "../components/GrowthChart.tsx";
@@ -17,7 +18,7 @@ import {
   isPreterm,
   todayIso,
 } from "../lib/age.ts";
-import { formatValue, formatZ, METRIC_INFO, METRICS, metricValue } from "../lib/format.ts";
+import { formatValue, formatZ, METRIC_INFO, METRICS, metricValue, ownerNames } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
 import { kidPoints, type PlotPoint, xDomain } from "../lib/series.ts";
 import { useSetting } from "../lib/settings.ts";
@@ -26,6 +27,7 @@ type KidBasis = AgeBasis | "both";
 
 export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
   const openDialog = useOpenDialog();
+  const hasAccounts = Boolean(useMe().data?.user);
   const [metric, setMetric] = useState<Metric>("weight");
   const [set] = useReferenceSet();
   const [range] = useRange();
@@ -77,10 +79,12 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
       <section className="kid-head">
         <div className="kid-title">
           <h1>{kid.name}</h1>
-          <button type="button" className="button button-quiet" onClick={() => openDialog({ kind: "kid", kid })}>
-            <Icon name="edit" />
-            Edit
-          </button>
+          {kid.canEdit && (
+            <button type="button" className="button button-quiet" onClick={() => openDialog({ kind: "kid", kid })}>
+              <Icon name="edit" />
+              Edit
+            </button>
+          )}
         </div>
         <p className="subtle">
           {kid.sex === "female" ? "Girl" : "Boy"}, {formatAgeOn(kid, today, "actual")} old
@@ -189,15 +193,18 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
         {ga !== null && <Fact label="Gestation at birth" value={`${formatGestationalAge(ga)} weeks`} />}
         {early > 0 && <Fact label="Born early by" value={formatAge(early)} />}
         <Fact label="Measurements" value={String(kidEntries.length)} />
+        {hasAccounts && <Fact label={kid.owners.length > 1 ? "Owners" : "Owner"} value={ownerNames(kid)} />}
       </section>
 
       <section className="table-section">
         <div className="section-head">
           <h2 className="section-title">Measurements</h2>
-          <button type="button" className="button" onClick={() => openDialog({ kind: "entry", kidId: kid.id })}>
-            <Icon name="plus" />
-            Add
-          </button>
+          {kid.canEdit && (
+            <button type="button" className="button" onClick={() => openDialog({ kind: "entry", kidId: kid.id })}>
+              <Icon name="plus" />
+              Add
+            </button>
+          )}
         </div>
         <EntryTable
           kids={[kid]}
@@ -205,7 +212,7 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
           set={set}
           basis={primary}
           showAge
-          emptyText={`No measurements for ${kid.name} yet. Add the birth measurements to start the chart.`}
+          emptyText={`No measurements for ${kid.name} yet.${kid.canEdit ? " Add the birth measurements to start the chart." : ""}`}
         />
       </section>
     </>

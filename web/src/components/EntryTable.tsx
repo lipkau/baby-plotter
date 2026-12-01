@@ -90,14 +90,16 @@ export function EntryTable({ kids, entries, set, basis, showAge, limit, emptyTex
                 })}
                 <td className="note-col subtle">{e.note}</td>
                 <td className="actions">
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={`Edit measurement from ${formatDate(e.date)}`}
-                    onClick={() => openDialog({ kind: "entry", entry: e })}
-                  >
-                    <Icon name="edit" />
-                  </button>
+                  {kid.canEdit && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Edit measurement from ${formatDate(e.date)}`}
+                      onClick={() => openDialog({ kind: "entry", entry: e })}
+                    >
+                      <Icon name="edit" />
+                    </button>
+                  )}
                 </td>
               </tr>
             );

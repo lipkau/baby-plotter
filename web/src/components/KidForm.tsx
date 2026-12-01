@@ -1,8 +1,9 @@
 import { type FormEvent, useId, useState } from "react";
 import type { Kid, Sex } from "../../../shared/types.ts";
-import { RequestError, useDeleteKid, useSaveKid } from "../api.ts";
+import { RequestError, useDeleteKid, useMe, useSaveKid, useUsers } from "../api.ts";
 import { dayNumber, formatGestationalAge, TERM_DAYS, todayIso } from "../lib/age.ts";
 import { KID_COLORS } from "../lib/palette.ts";
+import { sameIds } from "../lib/selection.ts";
 import { Field, Segmented } from "./ui.tsx";
 
 interface Props {
@@ -31,6 +32,10 @@ export function KidForm({ kid, onDone }: Props) {
   const [birthDate, setBirthDate] = useState(kid?.birthDate ?? "");
   const [dueDate, setDueDate] = useState(kid?.dueDate ?? "");
   const [color, setColor] = useState<number | undefined>(kid?.color);
+  const hasAccounts = Boolean(useMe().data?.user);
+  const users = useUsers(hasAccounts && Boolean(kid));
+  const currentOwnerIds = kid?.owners.map((o) => o.id) ?? [];
+  const [ownerIds, setOwnerIds] = useState(currentOwnerIds);
   const save = useSaveKid();
   const remove = useDeleteKid();
   const issues = save.error instanceof RequestError ? save.error.issues : {};
@@ -38,7 +43,15 @@ export function KidForm({ kid, onDone }: Props) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate(
-      { id: kid?.id, name, sex: sex as Sex, birthDate, dueDate: dueDate || null, color },
+      {
+        id: kid?.id,
+        name,
+        sex: sex as Sex,
+        birthDate,
+        dueDate: dueDate || null,
+        color,
+        ownerIds: sameIds(ownerIds, currentOwnerIds) ? undefined : ownerIds,
+      },
       { onSuccess: (saved) => onDone({ saved }) },
     );
   };
@@ -114,9 +127,45 @@ export function KidForm({ kid, onDone }: Props) {
         {color === undefined && <p className="field-hint">Leave empty to pick the next unused colour.</p>}
       </fieldset>
 
+      {hasAccounts && kid && (
+        <fieldset className={issues.ownerIds ? "field field-error" : "field"}>
+          <legend>Owners</legend>
+          <div className="choice-row">
+            {(users.data ?? kid.owners).map((u) => (
+              <label key={u.id} className="choice">
+                <input
+                  type="checkbox"
+                  checked={ownerIds.includes(u.id)}
+                  onChange={(e) =>
+                    setOwnerIds(e.target.checked ? [...ownerIds, u.id] : ownerIds.filter((o) => o !== u.id))
+                  }
+                />
+                {u.name}
+              </label>
+            ))}
+          </div>
+          {issues.ownerIds || users.error ? (
+            <p className="field-message" role="alert">
+              {issues.ownerIds ?? users.error?.message}
+            </p>
+          ) : (
+            <p className="field-hint">
+              Only owners and admins can edit {kid.name}, including measurements and owners. People appear here after
+              they first sign in.
+            </p>
+          )}
+        </fieldset>
+      )}
+      {hasAccounts && !kid && <p className="field-hint">You'll be the owner. You can add other owners later.</p>}
+
       {save.error && !Object.keys(issues).length && (
         <p className="form-error" role="alert">
           {save.error.message}
+        </p>
+      )}
+      {remove.error && (
+        <p className="form-error" role="alert">
+          {remove.error.message}
         </p>
       )}
 

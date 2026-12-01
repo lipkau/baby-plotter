@@ -1,10 +1,13 @@
 import { OAuth2Server } from "oauth2-mock-server";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../server/app.ts";
 import { ConfigError, type OidcConfig, readAuthConfig, safeReturnTo } from "../server/auth.ts";
 import { type Db, openDb } from "../server/db.ts";
 
 const APP_URL = "https://plotter.example";
+const oliver = { sub: "user-1", name: "Oliver", email: "oliver@example.com" };
+/** Who the provider signs in next. */
+let identity: { sub: string; name: string; email?: string; groups?: unknown } = oliver;
 let provider: OAuth2Server;
 let db: Db;
 let app: ReturnType<typeof createApp>;
@@ -15,13 +18,14 @@ beforeAll(async () => {
   await provider.start(0, "127.0.0.1");
   provider.service.on("beforeTokenSigning", (token) => {
     if ("nonce" in token.payload || token.payload.aud === "baby-plotter") {
-      Object.assign(token.payload, { sub: "user-1", name: "Oliver", email: "oliver@example.com" });
+      Object.assign(token.payload, identity);
     }
   });
 });
 afterAll(() => provider.stop());
 
 beforeEach(() => {
+  identity = oliver;
   db = openDb(":memory:");
   const auth: OidcConfig = {
     mode: "oidc",
@@ -31,6 +35,7 @@ beforeEach(() => {
     appUrl: new URL(APP_URL),
     scopes: "openid profile email",
     sessionDays: 30,
+    adminGroup: "Plotter Admins",
   };
   app = createApp({ db, auth });
 });
@@ -77,7 +82,7 @@ describe("OIDC sign-in", () => {
     const session = { headers: { cookie: cookie(res, "bp_session") as string } };
     expect(await (await app.request("/api/me", session)).json()).toEqual({
       mode: "oidc",
-      user: { name: "Oliver", email: "oliver@example.com" },
+      user: { id: 1, name: "Oliver", email: "oliver@example.com" },
     });
     expect((await app.request("/api/kids", session)).status).toBe(200);
 
@@ -136,6 +141,147 @@ describe("OIDC sign-in", () => {
   });
 });
 
+describe("kid ownership", () => {
+  type Send = (method: string, path: string, body?: unknown) => Promise<Response>;
+
+  const kid = (name: string) => ({ name, sex: "female", birthDate: "2026-03-01", dueDate: null });
+  const entry = (kidId: number) => ({ kidId, date: "2026-03-02", weightKg: 3.4 });
+  const ids = { parent: 1, cousin: 2 };
+  let parent: Send;
+  let cousin: Send;
+
+  async function signInAs(user: typeof identity): Promise<Send> {
+    identity = user;
+    const session = cookie(await signIn(), "bp_session") as string;
+    return async (method, path, body) =>
+      app.request(`/api${path}`, {
+        method,
+        headers: { cookie: session, "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+  }
+
+  beforeEach(async () => {
+    parent = await signInAs({ sub: "parent", name: "Parent" });
+    cousin = await signInAs({ sub: "cousin", name: "Cousin", groups: ["Family"] });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gives a new kid to its creator and lets everyone else only look", async () => {
+    const created = await parent("POST", "/kids", kid("Mia"));
+    expect(await created.json()).toMatchObject({ owners: [{ id: ids.parent, name: "Parent" }], canEdit: true });
+    await parent("POST", "/entries", entry(1));
+
+    expect(await (await cousin("GET", "/kids")).json()).toMatchObject([{ name: "Mia", canEdit: false }]);
+    expect(await (await cousin("GET", "/entries")).json()).toHaveLength(1);
+    for (const res of [
+      await cousin("PUT", "/kids/1", kid("Renamed")),
+      await cousin("PUT", "/kids/1", { ...kid("Mia"), ownerIds: [ids.cousin] }),
+      await cousin("DELETE", "/kids/1"),
+      await cousin("POST", "/entries", entry(1)),
+      await cousin("PUT", "/entries/1", { ...entry(1), weightKg: 9 }),
+      await cousin("DELETE", "/entries/1"),
+    ]) {
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toBe("Only Mia's owners can change this");
+    }
+    expect(await (await parent("GET", "/kids")).json()).toMatchObject([
+      { name: "Mia", owners: [{ id: ids.parent }], canEdit: true },
+    ]);
+    expect(await (await parent("GET", "/entries")).json()).toMatchObject([{ kidId: 1, weightKg: 3.4 }]);
+  });
+
+  it("refuses to move a measurement from or to someone else's kid", async () => {
+    await parent("POST", "/kids", kid("Mia"));
+    await cousin("POST", "/kids", kid("Ben"));
+    await parent("POST", "/entries", entry(1));
+    await cousin("POST", "/entries", entry(2));
+
+    expect((await cousin("PUT", "/entries/1", entry(2))).status).toBe(403);
+    expect((await cousin("PUT", "/entries/2", entry(1))).status).toBe(403);
+    expect(await (await parent("GET", "/entries")).json()).toMatchObject([{ kidId: 1 }, { kidId: 2 }]);
+  });
+
+  it("shares a kid between several owners, but never leaves it without one", async () => {
+    await parent("POST", "/kids", kid("Mia"));
+    expect(await (await parent("GET", "/users")).json()).toEqual([
+      { id: ids.cousin, name: "Cousin" },
+      { id: ids.parent, name: "Parent" },
+    ]);
+
+    for (const ownerIds of [[], [99]]) {
+      const res = await parent("PUT", "/kids/1", { ...kid("Mia"), ownerIds });
+      expect(res.status).toBe(422);
+      expect((await res.json()).issues[0].path).toBe("ownerIds");
+    }
+    const shared = await parent("PUT", "/kids/1", { ...kid("Mia"), ownerIds: [ids.parent, ids.cousin] });
+    expect((await shared.json()).owners).toHaveLength(2);
+
+    // Without ownerIds the owners stay as they are.
+    expect((await (await cousin("PUT", "/kids/1", kid("Mia L"))).json()).owners).toHaveLength(2);
+
+    const handedOver = await parent("PUT", "/kids/1", { ...kid("Mia"), ownerIds: [ids.cousin] });
+    expect(await handedOver.json()).toMatchObject({ owners: [{ id: ids.cousin }], canEdit: false });
+    expect((await parent("DELETE", "/kids/1")).status).toBe(403);
+    expect((await cousin("DELETE", "/kids/1")).status).toBe(204);
+  });
+
+  it("lets only admins edit kids without an owner and assign one", async () => {
+    db.exec("INSERT INTO kids (name, sex, birth_date) VALUES ('Mia', 'female', '2026-03-01')");
+    const admin = await signInAs({ ...oliver, groups: ["Family", "Plotter Admins"] });
+
+    const refused = await cousin("PUT", "/kids/1", { ...kid("Mia"), ownerIds: [ids.cousin] });
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error).toBe("Mia has no owner yet. Ask an admin to assign one.");
+
+    expect(await (await admin("GET", "/kids")).json()).toMatchObject([{ owners: [], canEdit: true }]);
+    expect((await admin("PUT", "/kids/1", { ...kid("Mia"), ownerIds: [ids.cousin] })).status).toBe(200);
+    expect((await cousin("POST", "/entries", entry(1))).status).toBe(201);
+    expect((await admin("DELETE", "/entries/1")).status).toBe(204);
+  });
+
+  it("takes admin rights only from a list of groups", async () => {
+    await parent("POST", "/kids", kid("Mia"));
+    const pretender = await signInAs({ sub: "x", name: "X", groups: "Plotter Admins" });
+    expect((await pretender("DELETE", "/kids/1")).status).toBe(403);
+  });
+
+  it("keeps ownership across sign-ins, also after a rename at the provider", async () => {
+    await parent("POST", "/kids", kid("Mia"));
+    const renamed = await signInAs({ sub: "parent", name: "Parent Two" });
+    expect(await (await renamed("GET", "/kids")).json()).toMatchObject([
+      { owners: [{ id: ids.parent, name: "Parent Two" }], canEdit: true },
+    ]);
+  });
+
+  it("applies the same rules to a Baby Buddy import", async () => {
+    await parent("POST", "/kids", kid("Mia"));
+    const results: Record<string, unknown[]> = {
+      "/api/children/": [{ id: 7, first_name: "Ben", last_name: "", birth_date: "2026-03-01" }],
+      "/api/weight/": [{ child: 7, weight: 3.4, date: "2026-03-02" }],
+    };
+    vi.stubGlobal("fetch", async (url: URL) => Response.json({ results: results[url.pathname] ?? [], next: null }));
+    const request = (...children: object[]) => ({
+      url: "https://bb.example",
+      token: "secret",
+      weightUnit: "kg",
+      children: children.map((child) => ({ babyBuddyId: 7, ...child })),
+    });
+
+    // The refused mapping comes second, so this also checks that the first one is rolled back.
+    const mixed = request({ create: kid("Ben") }, { kidId: 1 });
+    expect((await cousin("POST", "/import/babybuddy", mixed)).status).toBe(403);
+    expect(await (await cousin("GET", "/kids")).json()).toHaveLength(1);
+    expect(await (await cousin("GET", "/entries")).json()).toEqual([]);
+
+    expect((await cousin("POST", "/import/babybuddy", request({ create: kid("Ben") }))).status).toBe(200);
+    expect(await (await cousin("GET", "/kids")).json()).toMatchObject([
+      { name: "Mia", canEdit: false },
+      { name: "Ben", owners: [{ id: ids.cousin }], canEdit: true },
+    ]);
+  });
+});
+
 describe("auth configuration", () => {
   it("only returns to paths inside the app", () => {
     expect(safeReturnTo("/kids/2")).toBe("/kids/2");
@@ -149,6 +295,9 @@ describe("auth configuration", () => {
     expect(readAuthConfig({ BASIC_AUTH_USER: "u", BASIC_AUTH_PASSWORD: "p" }).mode).toBe("basic");
     const oidc = { OIDC_ISSUER: "https://auth.example/application/o/bp/", OIDC_CLIENT_ID: "id", APP_URL: APP_URL };
     expect(readAuthConfig(oidc)).toMatchObject({ mode: "oidc", scopes: "openid profile email", sessionDays: 30 });
+    expect(readAuthConfig({ ...oidc, OIDC_ADMIN_GROUP: "Admins" })).toMatchObject({ adminGroup: "Admins" });
+    // Compose passes an unset variable as an empty string, which must not match any group.
+    expect(readAuthConfig({ ...oidc, OIDC_ADMIN_GROUP: "" })).toMatchObject({ adminGroup: undefined });
     expect(() => readAuthConfig({ ...oidc, APP_URL: undefined })).toThrow(/APP_URL/);
     expect(() => readAuthConfig({ ...oidc, APP_URL: `${APP_URL}/sub` })).toThrow(/origin/);
     expect(() => readAuthConfig({ ...oidc, BASIC_AUTH_USER: "u", BASIC_AUTH_PASSWORD: "p" })).toThrow(ConfigError);

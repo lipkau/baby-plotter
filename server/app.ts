@@ -4,19 +4,27 @@ import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import type { ZodType } from "zod";
-import type { ApiError, Me } from "../shared/types.ts";
+import type { ApiError, Kid, Me } from "../shared/types.ts";
+import { type ApiEnv, canEdit, ForbiddenError, NO_ACCOUNTS, requireEdit, type Viewer } from "./access.ts";
 import { type AuthConfig, createOidcAuth } from "./auth.ts";
 import { BabyBuddyError, importBabyBuddy, previewBabyBuddy } from "./babybuddy.ts";
-import type { Db } from "./db.ts";
-import { createRepo } from "./repo.ts";
-import { babyBuddyConnectSchema, babyBuddyImportSchema, entrySchema, formatIssues, kidSchema } from "./schemas.ts";
+import { type Db, transaction } from "./db.ts";
+import { createRepo, type StoredKid } from "./repo.ts";
+import {
+  babyBuddyConnectSchema,
+  babyBuddyImportSchema,
+  entrySchema,
+  formatIssues,
+  kidSchema,
+  kidUpdateSchema,
+} from "./schemas.ts";
 
 export interface AppOptions {
   db: Db;
   auth?: AuthConfig;
 }
 
-const fail = (c: Context, status: 400 | 404 | 415 | 422 | 502, body: ApiError) => c.json(body, status);
+const fail = (c: Context, status: 400 | 403 | 404 | 415 | 422 | 502, body: ApiError) => c.json(body, status);
 
 async function parse<T>(c: Context, schema: ZodType<T>): Promise<{ data: T } | { response: Response }> {
   // Cross-site forms can only send form or text/plain bodies, and cross-site scripts need a CORS
@@ -39,9 +47,11 @@ const idParam = (c: Context) => {
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
+const toKid = (kid: StoredKid, viewer: Viewer): Kid => ({ ...kid, canEdit: canEdit(viewer, kid) });
+
 export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
   const repo = createRepo(db);
-  const app = new Hono();
+  const app = new Hono<ApiEnv>();
 
   app.use(secureHeaders({ crossOriginEmbedderPolicy: false }));
   app.get("/api/health", (c) => c.json({ ok: true }));
@@ -60,44 +70,69 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
   } else {
     app.get("/api/me", (c) => c.json({ mode: "none", user: null } satisfies Me));
   }
+  if (auth.mode !== "oidc") {
+    app.use("/api/*", async (c, next) => {
+      c.set("viewer", NO_ACCOUNTS);
+      await next();
+    });
+  }
   app.use("/api/*", bodyLimit({ maxSize: 1024 * 1024 }));
 
-  const api = new Hono();
+  const api = new Hono<ApiEnv>();
 
-  api.get("/kids", (c) => c.json(repo.listKids()));
+  api.get("/kids", (c) => c.json(repo.listKids().map((kid) => toKid(kid, c.get("viewer")))));
 
   api.post("/kids", async (c) => {
     const p = await parse(c, kidSchema);
     if ("response" in p) return p.response;
-    return c.json(repo.createKid(p.data), 201);
+    const viewer = c.get("viewer");
+    const kid = transaction(db, () => repo.createKid(p.data, viewer.userId));
+    return c.json(toKid(kid, viewer), 201);
   });
 
   api.put("/kids/:id", async (c) => {
     const id = idParam(c);
-    const p = await parse(c, kidSchema);
+    const p = await parse(c, kidUpdateSchema);
     if ("response" in p) return p.response;
-    const earliest = id ? repo.earliestEntryDate(id) : null;
+    const viewer = c.get("viewer");
+    const current = id ? repo.getKid(id) : null;
+    if (!current) return fail(c, 404, { error: "Kid not found" });
+    requireEdit(viewer, current);
+    const earliest = repo.earliestEntryDate(current.id);
     if (earliest && earliest < p.data.birthDate) {
       return fail(c, 422, {
         error: "Some fields need attention",
         issues: [{ path: "birthDate", message: `There are measurements from ${earliest}, before this birth date` }],
       });
     }
-    const kid = id ? repo.updateKid(id, p.data) : null;
-    return kid ? c.json(kid) : fail(c, 404, { error: "Kid not found" });
+    const users = new Set(repo.listUsers().map((u) => u.id));
+    if (p.data.ownerIds?.some((ownerId) => !users.has(ownerId))) {
+      return fail(c, 422, {
+        error: "Some fields need attention",
+        issues: [{ path: "ownerIds", message: "One of these owners no longer exists. Reload and choose again." }],
+      });
+    }
+    const kid = transaction(db, () => repo.updateKid(current.id, p.data));
+    return kid ? c.json(toKid(kid, viewer)) : fail(c, 404, { error: "Kid not found" });
   });
 
   api.delete("/kids/:id", (c) => {
     const id = idParam(c);
-    return id && repo.deleteKid(id) ? c.body(null, 204) : fail(c, 404, { error: "Kid not found" });
+    const kid = id ? repo.getKid(id) : null;
+    if (!kid) return fail(c, 404, { error: "Kid not found" });
+    requireEdit(c.get("viewer"), kid);
+    repo.deleteKid(kid.id);
+    return c.body(null, 204);
   });
+
+  api.get("/users", (c) => c.json(repo.listUsers()));
 
   api.get("/entries", (c) => {
     const kidId = c.req.query("kidId");
     return c.json(repo.listEntries(kidId ? Number(kidId) : undefined));
   });
 
-  const validateEntry = async (c: Context) => {
+  const validateEntry = async (c: Context<ApiEnv>) => {
     const p = await parse(c, entrySchema);
     if ("response" in p) return p;
     const kid = repo.getKid(p.data.kidId);
@@ -105,6 +140,7 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
       return {
         response: fail(c, 422, { error: "Kid not found", issues: [{ path: "kidId", message: "Choose a kid" }] }),
       };
+    requireEdit(c.get("viewer"), kid);
     if (p.data.date < kid.birthDate) {
       return {
         response: fail(c, 422, {
@@ -116,6 +152,16 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
     return p;
   };
 
+  /** The stored measurement, once its current kid is known to be editable. */
+  const editableEntry = (c: Context<ApiEnv>) => {
+    const id = idParam(c);
+    const entry = id ? repo.getEntry(id) : null;
+    const kid = entry ? repo.getKid(entry.kidId) : null;
+    if (!entry || !kid) return null;
+    requireEdit(c.get("viewer"), kid);
+    return entry;
+  };
+
   api.post("/entries", async (c) => {
     const p = await validateEntry(c);
     if ("response" in p) return p.response;
@@ -123,16 +169,17 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
   });
 
   api.put("/entries/:id", async (c) => {
-    const id = idParam(c);
+    // This checks the kid the measurement moves to; editableEntry checks the one it belongs to now.
     const p = await validateEntry(c);
     if ("response" in p) return p.response;
-    const entry = id ? repo.updateEntry(id, p.data) : null;
+    const current = editableEntry(c);
+    const entry = current ? repo.updateEntry(current.id, p.data) : null;
     return entry ? c.json(entry) : fail(c, 404, { error: "Measurement not found" });
   });
 
   api.delete("/entries/:id", (c) => {
-    const id = idParam(c);
-    return id && repo.deleteEntry(id) ? c.body(null, 204) : fail(c, 404, { error: "Measurement not found" });
+    const entry = editableEntry(c);
+    return entry && repo.deleteEntry(entry.id) ? c.body(null, 204) : fail(c, 404, { error: "Measurement not found" });
   });
 
   api.get("/export", (c) => {
@@ -157,11 +204,12 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
   api.post("/import/babybuddy", async (c) => {
     const p = await parse(c, babyBuddyImportSchema);
     if ("response" in p) return p.response;
-    return c.json(await importBabyBuddy(db, repo, p.data));
+    return c.json(await importBabyBuddy(db, repo, p.data, c.get("viewer")));
   });
 
   api.notFound((c) => fail(c, 404, { error: "Not found" }));
   api.onError((err, c) => {
+    if (err instanceof ForbiddenError) return fail(c, 403, { error: err.message });
     if (err instanceof BabyBuddyError) return fail(c, 502, { error: err.message });
     console.error(err);
     return c.json({ error: "Something went wrong on the server. Check the container logs." }, 500);

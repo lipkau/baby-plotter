@@ -3,11 +3,11 @@ import type {
   BabyBuddyImportRequest,
   BabyBuddyImportResult,
   EntryInput,
-  Kid,
   Metric,
 } from "../shared/types.ts";
+import { requireEdit, type Viewer } from "./access.ts";
 import { type Db, transaction } from "./db.ts";
-import type { Repo } from "./repo.ts";
+import type { Repo, StoredKid } from "./repo.ts";
 import { entrySchema } from "./schemas.ts";
 
 export class BabyBuddyError extends Error {}
@@ -116,7 +116,12 @@ export async function previewBabyBuddy(url: string, token: string) {
 
 const FIELD = { weight: "weightKg", length: "lengthCm", head: "headCm" } as const;
 
-export async function importBabyBuddy(db: Db, repo: Repo, req: BabyBuddyImportRequest): Promise<BabyBuddyImportResult> {
+export async function importBabyBuddy(
+  db: Db,
+  repo: Repo,
+  req: BabyBuddyImportRequest,
+  viewer: Viewer,
+): Promise<BabyBuddyImportResult> {
   const { children, measurements } = await fetchEverything(req.url, req.token);
   const known = new Set(children.map((c) => c.id));
   const missing = req.children.find((c) => !known.has(c.babyBuddyId));
@@ -126,13 +131,14 @@ export async function importBabyBuddy(db: Db, repo: Repo, req: BabyBuddyImportRe
     const result: BabyBuddyImportResult = { kidsCreated: 0, entriesCreated: 0, entriesUpdated: 0, valuesSkipped: 0 };
     const createdIds = new Set<number>();
     for (const mapping of req.children) {
-      let kid: Kid;
+      let kid: StoredKid;
       if ("create" in mapping) {
-        kid = repo.createKid(mapping.create);
+        kid = repo.createKid(mapping.create, viewer.userId);
         result.kidsCreated++;
       } else {
         const existing = repo.getKid(mapping.kidId);
         if (!existing) throw new BabyBuddyError(`Kid ${mapping.kidId} does not exist`);
+        requireEdit(viewer, existing);
         kid = existing;
       }
       const { id: kidId, birthDate } = kid;

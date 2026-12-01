@@ -12,9 +12,20 @@ export interface Kid {
   dueDate: string | null;
   /** Index into the kid colour palette. */
   color: number;
+  owners: Owner[];
+  /** Whether the signed-in user may change this kid, its owners and its measurements. */
+  canEdit: boolean;
 }
 
-export type KidInput = Omit<Kid, "id" | "color"> & { color?: number };
+export interface Owner {
+  id: number;
+  name: string;
+}
+
+export type KidInput = Omit<Kid, "id" | "color" | "owners" | "canEdit"> & { color?: number };
+
+/** Leaving out ownerIds keeps the current owners. */
+export type KidUpdate = KidInput & { ownerIds?: number[] };
 
 export interface Entry {
   id: number;
@@ -63,7 +74,7 @@ export type AuthMode = "none" | "basic" | "oidc";
 /** GET /api/me. In OIDC mode a missing session is a 401 instead. */
 export interface Me {
   mode: AuthMode;
-  user: { name: string; email: string | null } | null;
+  user: { id: number; name: string; email: string | null } | null;
 }
 
 export interface ApiError {

@@ -1,17 +1,19 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "wouter";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
+import { useMe } from "../api.ts";
 import { RangeControl, ReferenceControl, useRange, useReferenceSet } from "../components/ChartControls.tsx";
 import { EntryTable } from "../components/EntryTable.tsx";
 import { type ChartSeries, GrowthChart } from "../components/GrowthChart.tsx";
-import { Control, Icon, KidDot, LineKey, Segmented } from "../components/ui.tsx";
+import { Control, Icon, LineKey, Segmented } from "../components/ui.tsx";
 import { useOpenDialog } from "../dialogs.tsx";
 import { formatPercentile, normalCdf, REFERENCE_SETS, SOURCES, sourcesInRange } from "../growth/reference.ts";
 import { type AgeBasis, formatAgeOn, isPreterm, todayIso } from "../lib/age.ts";
 import { formatValue, formatZ, METRIC_INFO, METRICS, metricValue } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
+import { readSelection, sameIds, writeSelection } from "../lib/selection.ts";
 import { interpolate, kidPoints, latest, type PlotPoint, xDomain } from "../lib/series.ts";
-import { useSetting } from "../lib/settings.ts";
+import { useSetting, useStored } from "../lib/settings.ts";
 
 type Mode = "z" | "value";
 
@@ -22,9 +24,15 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
   const [basis, setBasis] = useSetting<AgeBasis>("overview-basis", "corrected", ["actual", "corrected"]);
   const [set] = useReferenceSet();
   const [range] = useRange();
-  const [hidden, setHidden] = useState<Set<number>>(new Set());
+  const userId = useMe().data?.user?.id;
+  const [savedKids, saveKids] = useStored("overview-kids");
 
-  const visible = kids.filter((k) => !hidden.has(k.id));
+  const allIds = kids.map((k) => k.id);
+  const myIds = kids.filter((k) => k.owners.some((o) => o.id === userId)).map((k) => k.id);
+  const selected = readSelection(savedKids, allIds);
+  const select = (ids: number[]) => saveKids(writeSelection(ids, allIds));
+  const visible = kids.filter((k) => selected.includes(k.id));
+  const only = kids.length > 1 && visible.length === 1 ? visible[0] : null;
   const pointsByKid = useMemo(
     () => new Map(kids.map((k) => [k.id, kidPoints(k, entries, metric, basis, set)])),
     [kids, entries, metric, basis, set],
@@ -49,21 +57,20 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
   const sexes = new Set(visible.map((k) => k.sex));
   const sharedSex = sexes.size === 1 ? visible[0].sex : null;
   const anyCorrection = kids.some(isPreterm);
+  const showsCorrection = basis === "corrected" && visible.some(isPreterm);
   const today = todayIso();
   const pcts = REFERENCE_SETS[set].percentiles;
   const sources = sharedSex ? sourcesInRange(set, metric, sharedSex, domain[0], domain[1]) : [];
-  const ageWord = basis === "corrected" && anyCorrection ? "corrected age" : "age";
+  const ageWord = showsCorrection ? "corrected age" : "age";
   const title =
     mode === "z"
       ? `${METRIC_INFO[metric].label} percentile by ${ageWord}`
       : `${METRIC_INFO[metric].label} by ${ageWord}`;
 
-  const toggle = (id: number) => {
-    const next = new Set(hidden);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setHidden(next);
-  };
+  const groups = [
+    { value: "all", label: "All kids", ids: allIds },
+    ...(myIds.length && myIds.length < allIds.length ? [{ value: "mine", label: "My kids", ids: myIds }] : []),
+  ];
 
   return (
     <>
@@ -111,23 +118,49 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
 
       <section className="split">
         <aside className="summary">
+          {kids.length > 1 && (
+            <Segmented
+              label="Kids to show"
+              value={groups.find((g) => sameIds(g.ids, selected))?.value ?? ""}
+              onChange={(value) => select(groups.find((g) => g.value === value)?.ids ?? allIds)}
+              options={groups}
+            />
+          )}
           <ul className="kid-list" aria-label="Kids">
             {kids.map((k) => {
               const last = latest(entries, k.id, metric);
               const v = last ? metricValue(last, metric) : null;
               const s = last ? kidPoints(k, [last], metric, basis, set)[0]?.score : null;
               const corrected = isPreterm(k);
+              const shown = selected.includes(k.id);
               return (
-                <li key={k.id} className={hidden.has(k.id) ? "kid-row kid-row-off" : "kid-row"}>
-                  <label className="kid-toggle" title={hidden.has(k.id) ? `Show ${k.name}` : `Hide ${k.name}`}>
-                    <input type="checkbox" checked={!hidden.has(k.id)} onChange={() => toggle(k.id)} />
-                    <KidDot color={kidColor(k.color)} hollow={hidden.has(k.id)} />
-                    <span className="sr-only">Show {k.name} in chart</span>
+                <li key={k.id} className={shown ? "kid-row" : "kid-row kid-row-off"}>
+                  <label className="kid-toggle" title={shown ? `Hide ${k.name}` : `Show ${k.name}`}>
+                    <input
+                      type="checkbox"
+                      checked={shown}
+                      onChange={() => select(shown ? selected.filter((id) => id !== k.id) : [...selected, k.id])}
+                      style={{ accentColor: kidColor(k.color) }}
+                    />
+                    <span className="sr-only">Show {k.name}</span>
                   </label>
                   <div className="kid-row-text">
-                    <Link href={`/kids/${k.id}`} className="kid-name">
-                      {k.name}
-                    </Link>
+                    <div className="kid-row-title">
+                      <Link href={`/kids/${k.id}`} className="kid-name" title={`Open ${k.name}'s page`}>
+                        {k.name}
+                      </Link>
+                      {kids.length > 1 && (
+                        <button
+                          type="button"
+                          className="kid-only"
+                          aria-label={`Show only ${k.name}`}
+                          aria-pressed={only === k}
+                          onClick={() => select(only === k ? allIds : [k.id])}
+                        >
+                          Only
+                        </button>
+                      )}
+                    </div>
                     <span className="subtle">
                       {formatAgeOn(k, today, "actual")}
                       {corrected && `, ${formatAgeOn(k, today, "corrected")} corrected`}
@@ -160,6 +193,11 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
                 ))}
               </ul>
             )}
+            {only && (
+              <Link href={`/kids/${only.id}`} className="kid-link">
+                Open {only.name}'s page
+              </Link>
+            )}
           </div>
           <GrowthChart
             metric={metric}
@@ -168,11 +206,12 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
             reference={sharedSex ? { set, sex: sharedSex } : null}
             percentiles={pcts}
             series={series}
-            zeroLabel={basis === "corrected" && anyCorrection ? "Due" : "Birth"}
+            zeroLabel={showsCorrection ? "Due" : "Birth"}
             ariaLabel={title}
-            showEvents={false}
+            // With several kids the labels would not say whose they are.
+            showEvents={visible.length === 1}
             emptyText={
-              visible.length ? `No ${METRIC_INFO[metric].label.toLowerCase()} measurements yet` : "All kids are hidden"
+              visible.length ? `No ${METRIC_INFO[metric].label.toLowerCase()} measurements yet` : "No kids selected"
             }
             renderTooltip={(p) => <CompareTooltip point={p} metric={metric} mode={mode} series={series} />}
           />
@@ -188,15 +227,16 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
 
       <section className="table-section">
         <div className="section-head">
-          <h2 className="section-title">Latest measurements</h2>
+          <h2 className="section-title">{only ? `${only.name}'s latest measurements` : "Latest measurements"}</h2>
         </div>
         <EntryTable
-          kids={kids}
-          entries={entries}
+          kids={visible}
+          entries={entries.filter((e) => selected.includes(e.kidId))}
           set={set}
           basis={basis}
+          showAge={only !== null}
           limit={10}
-          emptyText="No measurements yet. Use Add measurement to record the first one."
+          emptyText={visible.length ? "No measurements yet." : "No kids selected."}
         />
       </section>
     </>
