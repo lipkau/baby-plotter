@@ -177,15 +177,18 @@ Percentiles are for orientation. Talk to your paediatrician about how your kids 
 
 | Build        | Tags                                              |
 | ------------ | ------------------------------------------------- |
-| Pull request | the branch name and `sha-…`, amd64 only           |
+| Pull request | `pr-<number>` and `sha-…`, amd64 only             |
 | `main`       | `latest`, `main` and `sha-…`, for amd64 and arm64 |
+
+Preview images are eligible for deletion seven days after publication. The next successful daily
+cleanup removes them, including previews whose tag has moved to a newer build.
 
 Renovate (`renovate.json`, extending the shared preset in `lipkau/gh-tools`) opens one update PR on Monday mornings for
 all minor and patch updates, each at least 3 days old. Majors wait for approval in the Dependency Dashboard issue.
 Merging any update publishes a new image like every other merge. Keep Node on the newest LTS line: when you approve a Node
 major, bump the `Dockerfile`, `.nvmrc` (`lts/<codename>`), `engines` and `@types/node` together.
 
-This repository only publishes images. The deployment lives in `lipkau/home.lab`.
+This repository publishes builds by digest. The deployment pins `latest` to a digest in `lipkau/docker.config`.
 
 ## Develop
 
