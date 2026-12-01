@@ -6,15 +6,17 @@ import type {
   Kid,
   Sex,
 } from "../../../shared/types.ts";
-import { previewBabyBuddy, RequestError, useImportBabyBuddy } from "../api.ts";
+import { previewBabyBuddy, RequestError, useImportBabyBuddy, useMe } from "../api.ts";
 import { Field, Icon, KidDot, Segmented } from "../components/ui.tsx";
 import { useOpenDialog } from "../dialogs.tsx";
 import { SOURCES } from "../growth/reference.ts";
 import { formatDate, formatGestationalAge, gestationalAgeDays } from "../lib/age.ts";
+import { ownerNames } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
 
 export function SettingsPage({ kids }: { kids: Kid[] }) {
   const openDialog = useOpenDialog();
+  const hasAccounts = Boolean(useMe().data?.user);
 
   useEffect(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -43,15 +45,18 @@ export function SettingsPage({ kids }: { kids: Kid[] }) {
                   <span className="subtle">
                     {k.sex === "female" ? "Girl" : "Boy"}, born {formatDate(k.birthDate)}
                     {ga !== null && ` at ${formatGestationalAge(ga)} weeks`}
+                    {hasAccounts && `. Owner: ${ownerNames(k)}`}
                   </span>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={`Edit ${k.name}`}
-                    onClick={() => openDialog({ kind: "kid", kid: k })}
-                  >
-                    <Icon name="edit" />
-                  </button>
+                  {k.canEdit && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Edit ${k.name}`}
+                      onClick={() => openDialog({ kind: "kid", kid: k })}
+                    >
+                      <Icon name="edit" />
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -61,7 +66,7 @@ export function SettingsPage({ kids }: { kids: Kid[] }) {
         )}
       </section>
 
-      <BabyBuddyImport kids={kids} />
+      <BabyBuddyImport kids={kids.filter((k) => k.canEdit)} />
 
       <section className="settings-section">
         <h2 className="section-title">Backup</h2>

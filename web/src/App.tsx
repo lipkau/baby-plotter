@@ -37,6 +37,10 @@ function SignedInApp({ me }: { me: Me }) {
   const [location, navigate] = useLocation();
   const close = () => setDialog(null);
   const kidList = kids.data ?? [];
+  const pageKidId = Number(/^\/kids\/(\d+)/.exec(location)?.[1]);
+  const pageKid = kidList.find((k) => k.id === pageKidId);
+  // On the page of a kid you can't edit, a measurement would end up with another kid.
+  const canAddEntry = pageKid ? pageKid.canEdit : kidList.some((k) => k.canEdit);
   const loadError = kids.error ?? entries.error;
 
   return (
@@ -60,14 +64,11 @@ function SignedInApp({ me }: { me: Me }) {
             Settings
           </Link>
         </nav>
-        {kidList.length > 0 && (
+        {canAddEntry && (
           <button
             type="button"
             className="button button-primary"
-            onClick={() => {
-              const match = /^\/kids\/(\d+)/.exec(location);
-              setDialog({ kind: "entry", kidId: match ? Number(match[1]) : undefined });
-            }}
+            onClick={() => setDialog({ kind: "entry", kidId: pageKid?.id })}
           >
             <Icon name="plus" />
             Add measurement

@@ -37,6 +37,23 @@ const MIGRATIONS = [
      expires_at INTEGER NOT NULL
    );
    CREATE INDEX sessions_expires ON sessions (expires_at);`,
+  // Users come from their old sessions, so they can be made owners before they sign in again.
+  // The sessions themselves have no groups, so they end here: otherwise an admin would not be
+  // recognised until their session ran out.
+  `CREATE TABLE users (
+     id INTEGER PRIMARY KEY,
+     sub TEXT NOT NULL UNIQUE,
+     name TEXT NOT NULL
+   );
+   CREATE TABLE kid_owners (
+     kid_id INTEGER NOT NULL REFERENCES kids(id) ON DELETE CASCADE,
+     user_id INTEGER NOT NULL REFERENCES users(id),
+     PRIMARY KEY (kid_id, user_id)
+   ) WITHOUT ROWID;
+   INSERT INTO users (sub, name)
+     SELECT sub, name FROM (SELECT sub, name, MAX(created_at) FROM sessions GROUP BY sub);
+   DELETE FROM sessions;
+   ALTER TABLE sessions ADD COLUMN group_names TEXT NOT NULL DEFAULT '[]';`,
 ];
 
 export type Db = DatabaseSync;
@@ -45,6 +62,11 @@ export function openDb(path: string): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  migrate(db);
+  return db;
+}
+
+export function migrate(db: Db) {
   const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   for (let v = version; v < MIGRATIONS.length; v++) {
     db.exec("BEGIN");
@@ -57,7 +79,6 @@ export function openDb(path: string): Db {
       throw err;
     }
   }
-  return db;
 }
 
 export function transaction<T>(db: Db, fn: () => T): T {

@@ -7,8 +7,9 @@ import type {
   Entry,
   EntryInput,
   Kid,
-  KidInput,
+  KidUpdate,
   Me,
+  Owner,
 } from "../../shared/types.ts";
 
 export const queryClient = new QueryClient({
@@ -63,6 +64,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const useKids = () => useQuery({ queryKey: ["kids"], queryFn: () => request<Kid[]>("GET", "/kids") });
 
+/** Everyone who can be made an owner: people who have signed in at least once. */
+export const useUsers = (enabled: boolean) =>
+  useQuery({ queryKey: ["users"], queryFn: () => request<Owner[]>("GET", "/users"), enabled });
+
 export const useEntries = () => useQuery({ queryKey: ["entries"], queryFn: () => request<Entry[]>("GET", "/entries") });
 
 function useInvalidate() {
@@ -73,7 +78,7 @@ function useInvalidate() {
 export function useSaveKid() {
   const onSuccess = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, ...kid }: KidInput & { id?: number }) =>
+    mutationFn: ({ id, ...kid }: KidUpdate & { id?: number }) =>
       id ? request<Kid>("PUT", `/kids/${id}`, kid) : request<Kid>("POST", "/kids", kid),
     onSuccess,
   });

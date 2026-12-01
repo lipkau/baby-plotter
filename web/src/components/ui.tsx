@@ -96,12 +96,8 @@ export function Field(props: {
   );
 }
 
-export function KidDot({ color, hollow }: { color: string; hollow?: boolean }) {
-  return hollow ? (
-    <span className="kid-dot kid-dot-hollow" aria-hidden="true" />
-  ) : (
-    <span className="kid-dot" style={{ background: color }} aria-hidden="true" />
-  );
+export function KidDot({ color }: { color: string }) {
+  return <span className="kid-dot" style={{ background: color }} aria-hidden="true" />;
 }
 
 const ICONS = {

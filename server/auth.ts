@@ -3,6 +3,7 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import * as oidc from "openid-client";
 import type { Me } from "../shared/types.ts";
+import type { ApiEnv } from "./access.ts";
 import type { Db } from "./db.ts";
 
 export interface OidcConfig {
@@ -15,6 +16,8 @@ export interface OidcConfig {
   appUrl: URL;
   scopes: string;
   sessionDays: number;
+  /** Members of this provider group can edit every kid. */
+  adminGroup?: string;
 }
 
 export type AuthConfig = { mode: "none" } | { mode: "basic"; username: string; password: string } | OidcConfig;
@@ -54,6 +57,7 @@ export function readAuthConfig(env: Record<string, string | undefined>): AuthCon
     appUrl,
     scopes: env.OIDC_SCOPES || "openid profile email",
     sessionDays,
+    adminGroup: env.OIDC_ADMIN_GROUP || undefined,
   };
 }
 
@@ -82,7 +86,9 @@ interface PendingLogin {
 }
 
 interface SessionRow {
-  sub: string;
+  user_id: number;
+  /** JSON array, as the provider sent it at sign-in. */
+  group_names: string;
   name: string;
   email: string | null;
   id_token: string | null;
@@ -107,8 +113,18 @@ export function createOidcAuth(db: Db, cfg: OidcConfig) {
   const pending = new Map<string, PendingLogin>();
 
   const q = {
-    insert: db.prepare("INSERT INTO sessions (id, sub, name, email, id_token, expires_at) VALUES (?, ?, ?, ?, ?, ?)"),
-    get: db.prepare("SELECT sub, name, email, id_token, expires_at FROM sessions WHERE id = ? AND expires_at > ?"),
+    upsertUser: db.prepare(
+      "INSERT INTO users (sub, name) VALUES (?, ?) ON CONFLICT (sub) DO UPDATE SET name = excluded.name",
+    ),
+    insert: db.prepare(
+      `INSERT INTO sessions (id, sub, name, email, id_token, group_names, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ),
+    get: db.prepare(
+      `SELECT users.id AS user_id, sessions.name, email, id_token, group_names, expires_at
+       FROM sessions JOIN users ON users.sub = sessions.sub
+       WHERE sessions.id = ? AND expires_at > ?`,
+    ),
     touch: db.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?"),
     remove: db.prepare("DELETE FROM sessions WHERE id = ?"),
     purge: db.prepare("DELETE FROM sessions WHERE expires_at <= ?"),
@@ -216,8 +232,11 @@ export function createOidcAuth(db: Db, cfg: OidcConfig) {
     const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
     const name = text(claims.name) ?? text(claims.preferred_username) ?? text(claims.email) ?? claims.sub;
 
+    const groups = Array.isArray(claims.groups) ? claims.groups.filter((g) => typeof g === "string") : [];
+
     const now = Date.now();
     q.purge.run(now);
+    q.upsertUser.run(claims.sub, name);
     const token = randomBytes(32).toString("base64url");
     q.insert.run(
       hashToken(token),
@@ -225,6 +244,7 @@ export function createOidcAuth(db: Db, cfg: OidcConfig) {
       name,
       text(claims.email) ?? null,
       tokens.id_token ?? null,
+      JSON.stringify(groups),
       now + maxAgeMs,
     );
     setCookie(c, SESSION_COOKIE, token, { ...cookieOptions, maxAge: maxAgeMs / 1000 });
@@ -251,15 +271,20 @@ export function createOidcAuth(db: Db, cfg: OidcConfig) {
     return signedOut(c);
   });
 
-  const requireSession: MiddlewareHandler = async (c, next) => {
-    if (!session(c)) return c.json({ error: "Sign in to continue" }, 401);
+  const isAdmin = (row: SessionRow) =>
+    cfg.adminGroup !== undefined && (JSON.parse(row.group_names) as string[]).includes(cfg.adminGroup);
+
+  const requireSession: MiddlewareHandler<ApiEnv> = async (c, next) => {
+    const row = session(c);
+    if (!row) return c.json({ error: "Sign in to continue" }, 401);
+    c.set("viewer", { userId: row.user_id, canEditAll: isAdmin(row) });
     await next();
   };
 
   const me = (c: Context) => {
     const row = session(c);
     if (!row) return c.json({ error: "Sign in to continue" }, 401);
-    return c.json({ mode: "oidc", user: { name: row.name, email: row.email } } satisfies Me);
+    return c.json({ mode: "oidc", user: { id: row.user_id, name: row.name, email: row.email } } satisfies Me);
   };
 
   return { routes, requireSession, me };

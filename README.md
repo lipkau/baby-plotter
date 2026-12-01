@@ -9,7 +9,8 @@ born early can be plotted at their actual age, their corrected age, or both at o
 - One entry per visit: any mix of weight, length and head circumference, tagged with an event such as `U3`
 - Percentile curves from the WHO standards or German references (Kromeyer-Hauschild, KiGGS)
 - Corrected age for kids born before 37 weeks, with an intrauterine reference before the due date
-- An overview that compares kids by percentile (fair across boys and girls) or by raw value
+- An overview that compares the kids you choose by percentile (fair across boys and girls) or by raw value
+- With OpenID Connect sign-in, only a kid's owners can edit it
 - Import from [Baby Buddy](https://github.com/babybuddy/babybuddy)
 - One container, one SQLite file, optional password
 
@@ -32,6 +33,7 @@ services:
       # OIDC_ISSUER: https://authentik.example.com/application/o/baby-plotter/
       # OIDC_CLIENT_ID: ...
       # OIDC_CLIENT_SECRET: ...
+      # OIDC_ADMIN_GROUP: authentik Admins
 
 volumes:
   baby-plotter-data:
@@ -97,6 +99,7 @@ Basic auth and OpenID Connect can't be combined.
      OIDC_ISSUER: https://authentik.example.com/application/o/baby-plotter/
      OIDC_CLIENT_ID: <Client ID from the provider>
      OIDC_CLIENT_SECRET: ${BABY_PLOTTER_OIDC_SECRET} # keep it in .env
+     OIDC_ADMIN_GROUP: authentik Admins
    ```
 
 | Variable             | Default                | Purpose                                                                                   |
@@ -106,11 +109,35 @@ Basic auth and OpenID Connect can't be combined.
 | `OIDC_CLIENT_ID`     | required               | From the provider                                                                         |
 | `OIDC_CLIENT_SECRET` | unset                  | From the provider; leave unset only for a public client                                   |
 | `OIDC_SCOPES`        | `openid profile email` | Scopes to request                                                                         |
+| `OIDC_ADMIN_GROUP`   | unset                  | Members of this group can edit every kid, see [Owners and admins](#owners-and-admins)     |
 | `SESSION_DAYS`       | `30`                   | How long you stay signed in without using the app; each day of use extends it             |
 
 The container talks to authentik directly to discover its endpoints and exchange the sign-in code, so `OIDC_ISSUER`
 must be reachable from inside the container, not just from your browser. Sessions live in the database, so you stay
 signed in across restarts and deploys.
+
+### Owners and admins
+
+With OpenID Connect, everyone who signs in can see every kid and download the backup. Changing a kid or its measurements
+takes one of these:
+
+- **Owners** can edit or delete the kid and its measurements, and choose its owners under **Edit → Owners**. If you add
+  a kid, by hand or through the Baby Buddy import, you're its first owner. You can add more, such as the other parent.
+  A kid with an owner always keeps at least one.
+- **Admins** can do the same for every kid. They are the members of the group in `OIDC_ADMIN_GROUP`. Without that
+  setting there are no admins.
+
+Kids from before this feature, or added without OpenID Connect, have no owner. Only admins can change them, so set
+`OIDC_ADMIN_GROUP` and then assign their owners. The upgrade signs everyone out once. People who had a session before
+the upgrade can be chosen as owners right away, and everyone else after they first sign in.
+
+The app reads group names from the ID token's `groups` claim. authentik's default `profile` scope includes it, as long
+as **Include claims in id_token** stays on in the provider. Groups are read at sign-in, so after changing someone's
+groups, have them sign out and in again. Removing someone from the admin group doesn't end their sessions, so they stay
+an admin until they do.
+
+With basic auth or no sign-in there are no user accounts, and everyone can edit everything.
+[ADR 1](docs/adr/0001-kid-ownership.md) explains why it works this way.
 
 ### Signing out
 
@@ -138,6 +165,14 @@ store a child's sex or due date, so you enter those here.
 - Values that already exist are left alone, so you can run the import again after recording more in Baby Buddy.
 
 The import runs on the server, so the Baby Buddy address must be reachable from the container.
+
+With OpenID Connect, you can only add to kids you can edit.
+
+## Choose which kids to see
+
+The overview starts with every kid. Tick the kids you want to compare, or use **Only** next to a name to look at one
+kid; using it again brings everyone back. **My kids** picks the ones you own. The chart and the table of measurements
+follow your choice, and your browser remembers it. Select a kid's name to open its own page.
 
 ## How the charts work
 
@@ -203,13 +238,13 @@ npm run typecheck
 npm run lint       # Biome lint and format check; lint:fix applies safe fixes, format formats
 ```
 
-| Path                                 | What lives there                                                  |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| `server/`                            | Hono API, SQLite schema and queries, sign-in, Baby Buddy importer |
-| `web/src/growth/`                    | Reference tables and the LMS / z-score maths                      |
-| `web/src/components/GrowthChart.tsx` | The SVG chart (d3 scales, React rendering)                        |
-| `shared/types.ts`                    | Types shared by server and client                                 |
-| `scripts/build_reference.py`         | Regenerates `reference-data.json` from the source tables          |
+| Path                                 | What lives there                                            |
+| ------------------------------------ | ----------------------------------------------------------- |
+| `server/`                            | Hono API, SQLite, sign-in, permissions, Baby Buddy importer |
+| `web/src/growth/`                    | Reference tables and the LMS / z-score maths                |
+| `web/src/components/GrowthChart.tsx` | The SVG chart (d3 scales, React rendering)                  |
+| `shared/types.ts`                    | Types shared by server and client                           |
+| `scripts/build_reference.py`         | Regenerates `reference-data.json` from the source tables    |
 
 ### Reference data
 

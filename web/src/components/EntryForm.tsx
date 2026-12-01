@@ -20,7 +20,8 @@ interface Props {
 export function EntryForm({ kids, entries, initial, onDone }: Props) {
   const id = useId();
   const editing = initial.entry;
-  const [kidId, setKidId] = useState(editing?.kidId ?? initial.kidId ?? kids[0]?.id);
+  const editable = kids.filter((k) => k.canEdit);
+  const [kidId, setKidId] = useState(editing?.kidId ?? initial.kidId ?? editable[0]?.id);
   const [date, setDate] = useState(editing?.date ?? todayIso());
   const [event, setEvent] = useState(editing?.event ?? "");
   const [note, setNote] = useState(editing?.note ?? "");
@@ -34,7 +35,7 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
   const remove = useDeleteEntry();
   const [unparsed, setUnparsed] = useState<Partial<Record<string, string>>>({});
   const issues = { ...(save.error instanceof RequestError ? save.error.issues : {}), ...unparsed };
-  const kid = kids.find((k) => k.id === kidId);
+  const kid = editable.find((k) => k.id === kidId);
 
   const parsed: Record<Metric, number | null> = {
     weight: parseWeightKg(values.weight),
@@ -100,7 +101,7 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
         <fieldset className="field">
           <legend>Kid</legend>
           <div className="choice-row">
-            {kids.map((k) => (
+            {editable.map((k) => (
               <label key={k.id} className="choice">
                 <input type="radio" name={`${id}-kid`} checked={k.id === kidId} onChange={() => setKidId(k.id)} />
                 <KidDot color={kidColor(k.color)} />
@@ -181,6 +182,11 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
       {save.error && !Object.keys(issues).length && (
         <p className="form-error" role="alert">
           {save.error.message}
+        </p>
+      )}
+      {remove.error && (
+        <p className="form-error" role="alert">
+          {remove.error.message}
         </p>
       )}
 

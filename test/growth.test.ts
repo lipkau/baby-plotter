@@ -104,6 +104,8 @@ describe("age arithmetic", () => {
     birthDate: "2026-03-01",
     dueDate: "2026-04-19",
     color: 0,
+    owners: [],
+    canEdit: true,
   };
 
   it("derives gestational age and corrected age from the due date", () => {

@@ -505,10 +505,6 @@ input::placeholder {
   border-radius: 50%;
 }
 
-.kid-dot-hollow {
-  box-shadow: inset 0 0 0 1.5px var(--ink-3);
-}
-
 .kid-row-text {
   display: grid;
   gap: 2px;
@@ -521,29 +517,43 @@ input::placeholder {
   font-size: 15px;
 }
 
-.kid-row-off .kid-row-text,
-.kid-row-off .kid-row-value {
-  opacity: 0.45;
-}
-
 .kid-toggle {
-  position: relative;
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
   cursor: pointer;
 }
 
 .kid-toggle input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: inherit;
 }
 
-.kid-toggle:has(input:focus-visible) {
-  outline: 2px solid var(--ink-1);
+.kid-row-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kid-only {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kid-only:hover,
+.kid-only[aria-pressed="true"] {
+  background: var(--track-on);
+  color: var(--ink-1);
 }
 
 .kid-name {
@@ -555,6 +565,13 @@ input::placeholder {
 .kid-name:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* Not the whole row: its checkbox and Only button still work. */
+.kid-row-off .kid-name,
+.kid-row-off .subtle,
+.kid-row-off .kid-row-value > :first-child {
+  opacity: 0.45;
 }
 
 /* Charts */
@@ -868,6 +885,8 @@ input::placeholder {
 
 .actions {
   width: 1%;
+  /* As tall as with an edit button, so rows without one line up. */
+  height: 55px;
   text-align: right;
 }
 

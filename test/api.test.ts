@@ -60,6 +60,14 @@ describe("kids", () => {
   });
 });
 
+describe("without user accounts", () => {
+  it("lets everyone edit every kid and gives new kids no owner", async () => {
+    const created = await app.request("/api/kids", json("POST", twin));
+    expect(await created.json()).toMatchObject({ owners: [], canEdit: true });
+    expect((await app.request("/api/kids/1", json("PUT", { ...twin, name: "Lea" }))).status).toBe(200);
+  });
+});
+
 describe("entries", () => {
   beforeEach(async () => {
     await app.request("/api/kids", json("POST", twin));
