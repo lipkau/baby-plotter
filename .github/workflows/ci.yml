@@ -4,11 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 
-# Only pull requests cancel superseded runs. Pushes each get their own group, so every push to
-# main and every tag publishes its image.
+# Only pull requests cancel superseded runs.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
@@ -35,15 +33,17 @@ jobs:
 
   image:
     name: Docker image
+    if: github.ref_type != 'tag'
     needs: check
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && github.run_id || 'ghcr-publish' }}
+      queue: max
     permissions:
       contents: read
       packages: write
     steps:
-      # No releases yet, so every build of main is `latest`. Switch to `latest: release` (the default)
-      # with the first v* tag.
-      - uses: lipkau/gh-tools/actions/container-image@e3ed36df3d68c66d7ebf27f5ab0d3b0a7cf45af3 # container-image/v1.0.0
+      - uses: lipkau/gh-tools/actions/container-image@5f8881d3cb752129120e9d6e268e5115e555f530 # container-image/v2.0.0
         with:
           latest: main
           # arm64 under emulation is slow; pull request images are amd64 only.
