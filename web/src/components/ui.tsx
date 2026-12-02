@@ -106,6 +106,8 @@ const ICONS = {
   edit: "M10.5 3.5l2 2L6 12H4v-2l6.5-6.5z",
   trash: "M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8",
   download: "M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10",
+  copy: "M5.5 5.5h7v7h-7zM10.5 5.5v-2h-7v7h2",
+  check: "M3.5 8.5l3 3 6-7",
 } as const;
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {

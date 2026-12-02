@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Link } from "wouter";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
 import { RangeControl, ReferenceControl, useRange, useReferenceSet } from "../components/ChartControls.tsx";
+import { CopyChartButton } from "../components/CopyChartButton.tsx";
 import { EntryTable } from "../components/EntryTable.tsx";
 import { type ChartSeries, GrowthChart } from "../components/GrowthChart.tsx";
 import { Control, Icon, KidDot, LineKey, Segmented } from "../components/ui.tsx";
@@ -24,6 +25,7 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
   const [set] = useReferenceSet();
   const [range] = useRange();
   const [savedKids, saveKids] = useStored("overview-kids");
+  const chartPanel = useRef<HTMLDivElement>(null);
 
   const allIds = kids.map((k) => k.id);
   const selected = readSelection(savedKids, allIds);
@@ -150,19 +152,24 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
           </button>
         </aside>
 
-        <div className="chart-panel">
+        <div className="chart-panel" ref={chartPanel}>
           <div className="chart-head">
             <h2 className="section-title">{title}</h2>
-            {visible.length > 1 && (
-              <ul className="legend">
-                {visible.map((k) => (
-                  <li key={k.id}>
-                    <LineKey color={kidColor(k.color)} />
-                    {k.name}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="chart-tools">
+              {visible.length > 1 && (
+                <ul className="legend">
+                  {visible.map((k) => (
+                    <li key={k.id}>
+                      <LineKey color={kidColor(k.color)} />
+                      {k.name}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {visible.length > 0 && (
+                <CopyChartButton panel={chartPanel} heading={only ? `${only.name}: ${title}` : title} />
+              )}
+            </div>
           </div>
           <GrowthChart
             metric={metric}

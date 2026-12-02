@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
 import { useMe } from "../api.ts";
 import { RangeControl, ReferenceControl, useRange, useReferenceSet } from "../components/ChartControls.tsx";
+import { CopyChartButton } from "../components/CopyChartButton.tsx";
 import { EntryTable } from "../components/EntryTable.tsx";
 import { type ChartLink, type ChartSeries, GrowthChart } from "../components/GrowthChart.tsx";
 import { Control, Icon, LineKey, Segmented } from "../components/ui.tsx";
@@ -29,6 +30,7 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
   const openDialog = useOpenDialog();
   const hasAccounts = Boolean(useMe().data?.user);
   const [metric, setMetric] = useState<Metric>("weight");
+  const chartPanel = useRef<HTMLDivElement>(null);
   const [set] = useReferenceSet();
   const [range] = useRange();
   const [savedBasis, setBasis] = useSetting<KidBasis>("kid-basis", "both", ["actual", "corrected", "both"]);
@@ -149,21 +151,24 @@ export function KidPage({ kid, entries }: { kid: Kid; entries: Entry[] }) {
           </ul>
         </aside>
 
-        <div className="chart-panel">
+        <div className="chart-panel" ref={chartPanel}>
           <div className="chart-head">
             <h2 className="section-title">{METRIC_INFO[metric].label} for age</h2>
-            {basis === "both" && (
-              <ul className="legend">
-                <li>
-                  <LineKey color={color} />
-                  Corrected age
-                </li>
-                <li>
-                  <LineKey color={color} ghost />
-                  Actual age
-                </li>
-              </ul>
-            )}
+            <div className="chart-tools">
+              {basis === "both" && (
+                <ul className="legend">
+                  <li>
+                    <LineKey color={color} />
+                    Corrected age
+                  </li>
+                  <li>
+                    <LineKey color={color} ghost />
+                    Actual age
+                  </li>
+                </ul>
+              )}
+              <CopyChartButton panel={chartPanel} heading={`${kid.name}: ${METRIC_INFO[metric].label} for age`} />
+            </div>
           </div>
           <GrowthChart
             metric={metric}
