@@ -1,17 +1,16 @@
 import { useMemo } from "react";
 import { Link } from "wouter";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
-import { useMe } from "../api.ts";
 import { RangeControl, ReferenceControl, useRange, useReferenceSet } from "../components/ChartControls.tsx";
 import { EntryTable } from "../components/EntryTable.tsx";
 import { type ChartSeries, GrowthChart } from "../components/GrowthChart.tsx";
-import { Control, Icon, LineKey, Segmented } from "../components/ui.tsx";
+import { Control, Icon, KidDot, LineKey, Segmented } from "../components/ui.tsx";
 import { useOpenDialog } from "../dialogs.tsx";
 import { formatPercentile, normalCdf, REFERENCE_SETS, SOURCES, sourcesInRange } from "../growth/reference.ts";
 import { type AgeBasis, formatAgeOn, isPreterm, todayIso } from "../lib/age.ts";
 import { formatValue, formatZ, METRIC_INFO, METRICS, metricValue } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
-import { readSelection, sameIds, writeSelection } from "../lib/selection.ts";
+import { readSelection, writeSelection } from "../lib/selection.ts";
 import { interpolate, kidPoints, latest, type PlotPoint, xDomain } from "../lib/series.ts";
 import { useSetting, useStored } from "../lib/settings.ts";
 
@@ -24,13 +23,12 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
   const [basis, setBasis] = useSetting<AgeBasis>("overview-basis", "corrected", ["actual", "corrected"]);
   const [set] = useReferenceSet();
   const [range] = useRange();
-  const userId = useMe().data?.user?.id;
   const [savedKids, saveKids] = useStored("overview-kids");
 
   const allIds = kids.map((k) => k.id);
-  const myIds = kids.filter((k) => k.owners.some((o) => o.id === userId)).map((k) => k.id);
   const selected = readSelection(savedKids, allIds);
-  const select = (ids: number[]) => saveKids(writeSelection(ids, allIds));
+  const toggle = (id: number) =>
+    saveKids(writeSelection(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id], allIds));
   const visible = kids.filter((k) => selected.includes(k.id));
   const only = kids.length > 1 && visible.length === 1 ? visible[0] : null;
   const pointsByKid = useMemo(
@@ -66,11 +64,6 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
     mode === "z"
       ? `${METRIC_INFO[metric].label} percentile by ${ageWord}`
       : `${METRIC_INFO[metric].label} by ${ageWord}`;
-
-  const groups = [
-    { value: "all", label: "All kids", ids: allIds },
-    ...(myIds.length && myIds.length < allIds.length ? [{ value: "mine", label: "My kids", ids: myIds }] : []),
-  ];
 
   return (
     <>
@@ -118,14 +111,6 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
 
       <section className="split">
         <aside className="summary">
-          {kids.length > 1 && (
-            <Segmented
-              label="Kids to show"
-              value={groups.find((g) => sameIds(g.ids, selected))?.value ?? ""}
-              onChange={(value) => select(groups.find((g) => g.value === value)?.ids ?? allIds)}
-              options={groups}
-            />
-          )}
           <ul className="kid-list" aria-label="Kids">
             {kids.map((k) => {
               const last = latest(entries, k.id, metric);
@@ -135,32 +120,17 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
               const shown = selected.includes(k.id);
               return (
                 <li key={k.id} className={shown ? "kid-row" : "kid-row kid-row-off"}>
-                  <label className="kid-toggle" title={shown ? `Hide ${k.name}` : `Show ${k.name}`}>
-                    <input
-                      type="checkbox"
-                      checked={shown}
-                      onChange={() => select(shown ? selected.filter((id) => id !== k.id) : [...selected, k.id])}
-                      style={{ accentColor: kidColor(k.color) }}
-                    />
-                    <span className="sr-only">Show {k.name}</span>
-                  </label>
                   <div className="kid-row-text">
-                    <div className="kid-row-title">
-                      <Link href={`/kids/${k.id}`} className="kid-name" title={`Open ${k.name}'s page`}>
-                        {k.name}
-                      </Link>
-                      {kids.length > 1 && (
-                        <button
-                          type="button"
-                          className="kid-only"
-                          aria-label={`Show only ${k.name}`}
-                          aria-pressed={only === k}
-                          onClick={() => select(only === k ? allIds : [k.id])}
-                        >
-                          Only
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      className="kid-name"
+                      aria-pressed={shown}
+                      title={shown ? `Hide ${k.name} from the chart` : `Show ${k.name} in the chart`}
+                      onClick={() => toggle(k.id)}
+                    >
+                      <KidDot color={kidColor(k.color)} />
+                      {k.name}
+                    </button>
                     <span className="subtle">
                       {formatAgeOn(k, today, "actual")}
                       {corrected && `, ${formatAgeOn(k, today, "corrected")} corrected`}
@@ -192,11 +162,6 @@ export function Overview({ kids, entries }: { kids: Kid[]; entries: Entry[] }) {
                   </li>
                 ))}
               </ul>
-            )}
-            {only && (
-              <Link href={`/kids/${only.id}`} className="kid-link">
-                Open {only.name}'s page
-              </Link>
             )}
           </div>
           <GrowthChart

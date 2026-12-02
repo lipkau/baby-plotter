@@ -490,7 +490,7 @@ input::placeholder {
 
 .kid-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 14px 0;
@@ -517,49 +517,20 @@ input::placeholder {
   font-size: 15px;
 }
 
-.kid-toggle {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  cursor: pointer;
-}
-
-.kid-toggle input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  cursor: inherit;
-}
-
-.kid-row-title {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.kid-only {
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.kid-only:hover,
-.kid-only[aria-pressed="true"] {
-  background: var(--track-on);
-  color: var(--ink-1);
-}
-
 .kid-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: 15px;
   font-weight: 500;
-  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
 }
 
 .kid-name:hover {
@@ -567,10 +538,7 @@ input::placeholder {
   text-underline-offset: 3px;
 }
 
-/* Not the whole row: its checkbox and Only button still work. */
-.kid-row-off .kid-name,
-.kid-row-off .subtle,
-.kid-row-off .kid-row-value > :first-child {
+.kid-row-off > * {
   opacity: 0.45;
 }
 
