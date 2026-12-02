@@ -170,9 +170,9 @@ With OpenID Connect, you can only add to kids you can edit.
 
 ## Choose which kids to see
 
-The overview starts with every kid. Tick the kids you want to compare, or use **Only** next to a name to look at one
-kid; using it again brings everyone back. **My kids** picks the ones you own. The chart and the table of measurements
-follow your choice, and your browser remembers it. Select a kid's name to open its own page.
+The overview starts with every kid. Select a kid's name to hide them: the name fades, and their measurements leave the
+chart and the table. Select it again to bring them back. Your browser remembers your choice. Each kid's own page is in
+the menu at the top.
 
 ## How the charts work
 
