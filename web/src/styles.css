@@ -557,6 +557,13 @@ input::placeholder {
   margin-bottom: 4px;
 }
 
+.chart-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;

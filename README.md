@@ -11,6 +11,7 @@ born early can be plotted at their actual age, their corrected age, or both at o
 - Corrected age for kids born before 37 weeks, with an intrauterine reference before the due date
 - An overview that compares the kids you choose by percentile (fair across boys and girls) or by raw value
 - With OpenID Connect sign-in, only a kid's owners can edit it
+- Copy a chart as an image to paste into a message
 - Import from [Baby Buddy](https://github.com/babybuddy/babybuddy)
 - One container, one SQLite file, optional password
 
@@ -173,6 +174,12 @@ With OpenID Connect, you can only add to kids you can edit.
 The overview starts with every kid. Select a kid's name to hide them: the name fades, and their measurements leave the
 chart and the table. Select it again to bring them back. Your browser remembers your choice. Each kid's own page is in
 the menu at the top.
+
+## Share a chart
+
+**Copy image** above a chart puts it on the clipboard as a PNG, with its title, legend, notes and today's date, so you
+can paste it into a chat. The image shows the chart as you see it, so set the measurement, range and kids first. If the
+browser cannot copy images, for example because the app is not served over HTTPS, it saves the PNG instead.
 
 ## How the charts work
 
