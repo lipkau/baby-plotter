@@ -2,13 +2,14 @@ name: CI
 
 on:
   pull_request:
+  # Renovate merges its tested renovate/ branches without a PR (automergeType: branch).
   push:
-    branches: [main]
+    branches: [main, "renovate/**"]
   workflow_dispatch:
 
-# Only pull requests cancel superseded runs.
+# Pull requests and Renovate branches cancel superseded runs; main runs every push.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/renovate/')) && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:

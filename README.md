@@ -225,9 +225,10 @@ Percentiles are for orientation. Talk to your paediatrician about how your kids 
 Preview images are eligible for deletion seven days after publication. The next successful daily
 cleanup removes them, including previews whose tag has moved to a newer build.
 
-Renovate (`renovate.json`, extending the shared preset in `lipkau/gh-tools`) opens one update PR on Monday mornings for
-all minor and patch updates, each at least 3 days old. Majors wait for approval in the Dependency Dashboard issue.
-Merging any update publishes a new image like every other merge. Keep Node on the newest LTS line: when you approve a Node
+Renovate (`renovate.json`, extending the shared preset in `lipkau/gh-tools`) merges minor, patch and digest updates
+without a PR: it pushes each one to a `renovate/` branch, CI runs there, and Renovate merges the branch once CI passes.
+Majors, 0.x minor releases and updates that fail CI get a PR that waits for a review. Merging any update publishes a new
+image like every other merge. Keep Node on the newest LTS line: when you approve a Node
 major, bump the `Dockerfile`, `.nvmrc` (`lts/<codename>`), `engines` and `@types/node` together.
 
 This repository publishes builds by digest. The deployment pins `latest` to a digest in `lipkau/docker.config`.
