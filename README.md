@@ -211,18 +211,22 @@ Percentiles are for orientation. Talk to your paediatrician about how your kids 
 
 `.github/workflows/ci.yml` runs these jobs:
 
-| Job                   | Runs on                     | What it does                                                           |
+| Job                   | Runs                        | What it does                                                           |
 | --------------------- | --------------------------- | ---------------------------------------------------------------------- |
 | Lint, typecheck, test | every pull request and push | `biome ci`, `tsc`, Vitest, production build                            |
 | Docker image          | after the checks pass       | Builds and pushes `ghcr.io/lipkau/baby-plotter` with the shared action |
-| CI result             | always                      | Fails when another job failed; the one check to require before merging |
+
+The repository is private, so every job bills at least a whole minute of the free plan's Actions allowance. The checks
+share one job on the one-CPU `ubuntu-slim` runner; only the image build needs `ubuntu-latest`. A Renovate pull request
+skips its own run, because the push run on its branch already reports on the same commit; its preview image is the
+`sha-…` tag from that push run, with no `pr-<number>` tag.
 
 | Build        | Tags                                              |
 | ------------ | ------------------------------------------------- |
 | Pull request | `pr-<number>` and `sha-…`, amd64 only             |
 | `main`       | `latest`, `main` and `sha-…`, for amd64 and arm64 |
 
-Preview images are eligible for deletion seven days after publication. The next successful daily
+Preview images are eligible for deletion seven days after publication. The next successful weekly
 cleanup removes them, including previews whose tag has moved to a newer build.
 
 Renovate (`renovate.json`, extending the shared preset in `lipkau/gh-tools`) merges minor, patch and digest updates

@@ -16,9 +16,17 @@ permissions:
   contents: read
 
 jobs:
+  # The one-CPU runner: this repository is private, and every job bills at least a whole minute of the
+  # free plan's allowance (ci-minutes in lipkau/workspaces' home.lab/STANDARDS.md).
   check:
     name: Lint, typecheck, test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    # The push run on a Renovate branch already reports on its pull request's commit.
+    if: >-
+      github.event_name != 'pull_request'
+      || !startsWith(github.head_ref, 'renovate/')
+      || github.event.pull_request.user.login != 'renovate[bot]'
+      || github.event.pull_request.head.repo.full_name != github.repository
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: devops-actions/actionlint@1127887bc5b38beddaafc906b5f293430ef6d255 # v2.0.1
@@ -50,14 +58,3 @@ jobs:
           latest: main
           # arm64 under emulation is slow; pull request images are amd64 only.
           pr-platforms: linux/amd64
-
-  # Add every new job to `needs`. A ruleset can require this one check once the repository allows it.
-  ci-result:
-    name: CI result
-    if: always()
-    needs: [check, image]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Fail unless every job passed or was skipped
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
