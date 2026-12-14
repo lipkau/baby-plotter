@@ -207,7 +207,9 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
     return c.json(await importBabyBuddy(db, repo, p.data, c.get("viewer")));
   });
 
-  api.notFound((c) => fail(c, 404, { error: "Not found" }));
+  // A route, not api.notFound(): Hono only calls notFound when no route matches at all, and
+  // server/index.ts adds a catch-all for the single-page app that would serve it the page instead.
+  api.all("*", (c) => fail(c, 404, { error: "Not found" }));
   api.onError((err, c) => {
     if (err instanceof ForbiddenError) return fail(c, 403, { error: err.message });
     if (err instanceof BabyBuddyError) return fail(c, 502, { error: err.message });
