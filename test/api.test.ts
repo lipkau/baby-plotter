@@ -60,6 +60,20 @@ describe("kids", () => {
   });
 });
 
+describe("unknown API paths", () => {
+  it("answer with a JSON 404, even with the single-page app's catch-all route behind them", async () => {
+    // server/index.ts adds this after createApp() to serve the page for client-side routes.
+    app.get("*", (c) => c.html("<!doctype html>"));
+    for (const path of ["/api", "/api/", "/api/nope", "/api/kids/1/nope"]) {
+      const res = await app.request(path);
+      expect(res.status, path).toBe(404);
+      expect(await res.json(), path).toEqual({ error: "Not found" });
+    }
+    expect((await app.request("/api/kids", { method: "PATCH" })).status).toBe(404);
+    expect((await app.request("/kids/1")).status).toBe(200);
+  });
+});
+
 describe("without user accounts", () => {
   it("lets everyone edit every kid and gives new kids no owner", async () => {
     const created = await app.request("/api/kids", json("POST", twin));
