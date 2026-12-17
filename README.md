@@ -1,5 +1,7 @@
 # Baby Plotter
 
+[![CI](https://github.com/lipkau/baby-plotter/actions/workflows/ci.yml/badge.svg)](https://github.com/lipkau/baby-plotter/actions/workflows/ci.yml)
+
 Track your kids' weight, length and head circumference, and see them against WHO or German percentile curves. Kids
 born early can be plotted at their actual age, their corrected age, or both at once.
 
@@ -17,6 +19,10 @@ born early can be plotted at their actual age, their corrected age, or both at o
 
 ## Run it
 
+Sign-in is off by default. Anyone who can reach the app can read, export, change and delete every record.
+This example only listens on the Docker host's loopback interface. Set up [sign-in](#sign-in) and HTTPS
+before making it reachable from other devices.
+
 ```yaml
 # docker-compose.yml
 services:
@@ -24,7 +30,7 @@ services:
     image: ghcr.io/lipkau/baby-plotter:latest
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - baby-plotter-data:/data
     environment:
@@ -44,9 +50,8 @@ volumes:
 docker compose up -d
 ```
 
-Then open <http://localhost:3000>. CI builds the image for `amd64` and `arm64` on every push to `main`. To build it
-yourself instead, replace `image:` with `build: .`. The package is private like the repository, so a host that pulls it
-needs `docker login ghcr.io` with a token that can read packages.
+Open <http://127.0.0.1:3000> on the Docker host. The image supports amd64 and arm64.
+To build from a checkout, replace `image:` with `build: .` and run `docker compose up -d --build`.
 
 | Variable                                 | Default | Purpose                                                                  |
 | ---------------------------------------- | ------- | ------------------------------------------------------------------------ |
@@ -59,7 +64,18 @@ Sign-in with authentik has its own settings, described under "Sign-in" below.
 The container runs as the `node` user (uid 1000). With a named volume this just works. If you bind-mount a host folder
 instead, make it writable for uid 1000 first: `chown 1000:1000 ./data`.
 
-Back up by copying the volume, or download a JSON export from **Settings → Backup**.
+## Back up and restore
+
+For a full backup, stop Baby Plotter with `docker compose stop baby-plotter`, copy the entire volume mounted at
+`/data`, then run `docker compose start baby-plotter`. Keep the backup private. It contains children's records,
+user identities and sign-in sessions. Save your Compose configuration and secrets separately.
+
+To restore, stop Baby Plotter and keep a copy of the current volume. Restore the saved contents into an empty
+volume mounted at `/data`, preserving file ownership. Start with the same image version and sign-in settings
+you used for the backup. Check that the children, measurements and owners are correct before upgrading.
+
+**Settings → Backup** downloads a JSON export of children and measurements. Baby Plotter has no JSON restore
+option. Use the volume backup to recover a working installation.
 
 ## Sign-in
 
@@ -207,74 +223,19 @@ P50, P85 and P97, and the German set P3, P10, P50, P90 and P97, matching what ea
 
 Percentiles are for orientation. Talk to your paediatrician about how your kids are growing.
 
-## CI
+## Project links
 
-`.github/workflows/ci.yml` runs these jobs:
+- [Development, testing and reference data sources](CONTRIBUTING.md)
+- [Report a vulnerability privately](.github/SECURITY.md)
 
-| Job                   | Runs                        | What it does                                                           |
-| --------------------- | --------------------------- | ---------------------------------------------------------------------- |
-| Lint, typecheck, test | every pull request and push | `biome ci`, `tsc`, Vitest, production build                            |
-| Docker image          | after the checks pass       | Builds and pushes `ghcr.io/lipkau/baby-plotter` with the shared action |
+Use fictional examples in public reports. Leave out children's records, database files and credentials.
 
-The repository is private, so every job bills at least a whole minute of the free plan's Actions allowance. The checks
-share one job on the one-CPU `ubuntu-slim` runner; only the image build needs `ubuntu-latest`. A Renovate pull request
-skips its own run, because the push run on its branch already reports on the same commit; its preview image is the
-`sha-…` tag from that push run, with no `pr-<number>` tag.
+## Releases and license
 
-| Build        | Tags                                              |
-| ------------ | ------------------------------------------------- |
-| Pull request | `pr-<number>` and `sha-…`, amd64 only             |
-| `main`       | `latest`, `main` and `sha-…`, for amd64 and arm64 |
+For a repeatable install, replace `latest` with an exact version from
+[Releases](https://github.com/lipkau/baby-plotter/releases). The matching Git tag contains the source.
+For a moving tag, use the commit in the image's `org.opencontainers.image.revision` label.
 
-Preview images are eligible for deletion seven days after publication. The next successful weekly
-cleanup removes them, including previews whose tag has moved to a newer build.
-
-Renovate (`renovate.json`, extending the shared preset in `lipkau/gh-tools`) merges minor, patch and digest updates
-without a PR: it pushes each one to a `renovate/` branch, CI runs there, and Renovate merges the branch once CI passes.
-Majors, 0.x minor releases and updates that fail CI get a PR that waits for a review. Merging any update publishes a new
-image like every other merge. Keep Node on the newest LTS line: when you approve a Node
-major, bump the `Dockerfile`, `.nvmrc` (`lts/<codename>`), `engines` and `@types/node` together.
-
-This repository publishes builds by digest. The deployment pins `latest` to a digest in `lipkau/docker.config`.
-
-## Develop
-
-Needs Node 26 (it runs the TypeScript server directly and uses the built-in `node:sqlite`).
-
-```bash
-nvm use
-npm install
-npm run dev        # API on :3000, Vite on :5173 with a proxy to the API
-npm test           # growth maths and API tests
-npm run typecheck
-npm run lint       # Biome lint and format check; lint:fix applies safe fixes, format formats
-```
-
-| Path                                 | What lives there                                            |
-| ------------------------------------ | ----------------------------------------------------------- |
-| `server/`                            | Hono API, SQLite, sign-in, permissions, Baby Buddy importer |
-| `web/src/growth/`                    | Reference tables and the LMS / z-score maths                |
-| `web/src/components/GrowthChart.tsx` | The SVG chart (d3 scales, React rendering)                  |
-| `shared/types.ts`                    | Types shared by server and client                           |
-| `scripts/build_reference.py`         | Regenerates `reference-data.json` from the source tables    |
-
-### Reference data
-
-`web/src/growth/reference-data.json` is generated from the published LMS tables. To rebuild it, download the source
-files into separate folders and run the script:
-
-- WHO 2006 (`weianthro.txt`, `lenanthro.txt`, `hcanthro.txt`) from
-  [WorldHealthOrganization/anthro](https://github.com/WorldHealthOrganization/anthro/tree/master/data-raw/growthstandards)
-- WHO 2007 (`wfawho2007.txt`, `hfawho2007.txt`) from
-  [WorldHealthOrganization/anthroplus](https://github.com/WorldHealthOrganization/anthroplus/tree/master/data-raw/growthstandards)
-- Kromeyer-Hauschild, KiGGS and Olsen (`kro.ref.rda`, `kiggs.ref.rda`, `preterm.ref.rda`) from the
-  [childsds](https://github.com/mvogel78/childsds/tree/master/data) R package
-
-```bash
-uv run --python 3.12 --with rdata --with pandas python -I scripts/build_reference.py \
-  --who path/to/who --who2007 path/to/who2007 --childsds path/to/childsds \
-  --out web/src/growth/reference-data.json
-```
-
-The WHO packages and `childsds` are GPL-3 licensed. Keep that in mind before publishing builds that bundle these
-tables.
+Baby Plotter’s original code is licensed under [GNU GPL version 3 only](LICENSE).
+See [the attribution notice](NOTICE.md) for the growth reference sources and their terms.
+The image includes both files at `/app/web/dist/LICENSE` and `/app/web/dist/NOTICE.md`.

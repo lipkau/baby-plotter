@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a problem with Baby Plotter using fictional data.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. Use made-up records. Leave out backups, personal details and credentials.
+        [Report vulnerabilities privately](https://github.com/lipkau/baby-plotter/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Image digest or commit and browser version
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: For a chart, include the reference set, age mode, units and a fictional example.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what you expected
+      description: For a percentile discrepancy, link the source table if available.
+    validations:
+      required: true

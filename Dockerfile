@@ -24,6 +24,7 @@ COPY package.json ./
 COPY shared ./shared
 COPY server ./server
 COPY --from=build /app/web/dist ./web/dist
+COPY LICENSE NOTICE.md ./web/dist/
 # The server only needs node. Drop the package managers the base image bundles, so their
 # dependencies don't ship (and show up in scans) without ever being used.
 RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
