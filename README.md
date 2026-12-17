@@ -64,7 +64,18 @@ Sign-in with authentik has its own settings, described under "Sign-in" below.
 The container runs as the `node` user (uid 1000). With a named volume this just works. If you bind-mount a host folder
 instead, make it writable for uid 1000 first: `chown 1000:1000 ./data`.
 
-Back up by copying the volume, or download a JSON export from **Settings → Backup**.
+## Back up and restore
+
+For a full backup, stop Baby Plotter with `docker compose stop baby-plotter`, copy the entire volume mounted at
+`/data`, then run `docker compose start baby-plotter`. Keep the backup private. It contains children's records,
+user identities and sign-in sessions. Save your Compose configuration and secrets separately.
+
+To restore, stop Baby Plotter and keep a copy of the current volume. Restore the saved contents into an empty
+volume mounted at `/data`, preserving file ownership. Start with the same image version and sign-in settings
+you used for the backup. Check that the children, measurements and owners are correct before upgrading.
+
+**Settings → Backup** downloads a JSON export of children and measurements. Baby Plotter has no JSON restore
+option. Use the volume backup to recover a working installation.
 
 ## Sign-in
 
