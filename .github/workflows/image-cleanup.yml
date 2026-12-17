@@ -2,8 +2,7 @@ name: Image cleanup
 
 on:
   schedule:
-    # Weekly: each run bills a minute of the free plan's allowance, and previews wait a week anyway.
-    - cron: "17 3 * * 1"
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       dry-run:

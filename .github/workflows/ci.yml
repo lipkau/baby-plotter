@@ -2,38 +2,31 @@ name: CI
 
 on:
   pull_request:
-  # Renovate merges its tested renovate/ branches without a PR (automergeType: branch).
   push:
-    branches: [main, "renovate/**"]
+    branches: [main]
   workflow_dispatch:
 
-# Pull requests and Renovate branches cancel superseded runs; main runs every push.
 concurrency:
-  group: ci-${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/renovate/')) && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  # The one-CPU runner: this repository is private, and every job bills at least a whole minute of the
-  # free plan's allowance (ci-minutes in lipkau/workspaces' home.lab/STANDARDS.md).
   check:
-    name: Lint, typecheck, test
-    runs-on: ubuntu-slim
-    # The push run on a Renovate branch already reports on its pull request's commit.
-    if: >-
-      github.event_name != 'pull_request'
-      || !startsWith(github.head_ref, 'renovate/')
-      || github.event.pull_request.user.login != 'renovate[bot]'
-      || github.event.pull_request.head.repo.full_name != github.repository
+    name: Lint, typecheck, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: devops-actions/actionlint@1127887bc5b38beddaafc906b5f293430ef6d255 # v2.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
       - run: npm ci
       - name: Biome
         run: npx biome ci --reporter=github
@@ -45,6 +38,7 @@ jobs:
     name: Docker image
     if: github.ref_type != 'tag'
     needs: check
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.event_name == 'pull_request' && github.run_id || 'ghcr-publish' }}
@@ -53,8 +47,19 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: lipkau/gh-tools/actions/container-image@5f8881d3cb752129120e9d6e268e5115e555f530 # container-image/v2.0.0
+      - uses: lipkau/gh-tools/actions/container-image@81e3b11e38e973d63c5dc879a149f5755ecfaa9b # container-image/v2.2.0
         with:
           latest: main
           # arm64 under emulation is slow; pull request images are amd64 only.
           pr-platforms: linux/amd64
+
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fail if a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

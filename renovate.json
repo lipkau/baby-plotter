@@ -1,10 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>lipkau/gh-tools//renovate/default"],
-  "automergeType": "branch",
   "packageRules": [
     {
-      "description": "docker-compose.yml runs this repository's own private image at :latest on purpose, and Renovate has no credentials for it. lipkau/docker.config pins the deployed image",
+      "description": "Keep the quick-start Compose example on the latest published build",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/lipkau/baby-plotter"],
       "enabled": false
