@@ -19,3 +19,10 @@ Run `npm run lint && npm run typecheck && npm test` before committing. CI runs t
 ## Commits
 
 Conventional Commits, such as `fix(growth): place preterm rows mid-week`.
+
+## Releases
+
+For changes to shipped inputs, choose exactly one of `release:patch`, `release:minor` or `release:major`
+as described in [CONTRIBUTING.md](CONTRIBUTING.md#releases). Keep the paths in
+[CI](.github/workflows/ci.yml) aligned with the Dockerfile. Merge or squash so the release check
+can identify the merged PR.

@@ -46,7 +46,7 @@ uv run --python 3.12 --with rdata --with pandas python -I scripts/build_referenc
 ```
 
 The source packages declare GPL-3 for `anthro` and `childsds`, and GPL-3 or later for `anthroplus`.
-Review the upstream terms for the tables before redistributing them.
+Keep [the attribution notice](NOTICE.md) up to date when regenerating the tables.
 
 ## Pull requests
 
@@ -56,7 +56,7 @@ For a change to growth calculations, cite the source table or paper and check a 
 
 ## CI and container images
 
-[CI](.github/workflows/ci.yml) runs workflow lint, Biome, TypeScript, Vitest and the production build.
+[CI](.github/workflows/ci.yml) checks release labels first, then runs workflow lint, Biome, TypeScript, Vitest and the production build.
 After those pass it builds the image. Branch protection requires the combined **CI result** check.
 
 | Event                        | Image at `ghcr.io/lipkau/baby-plotter`           |
@@ -71,3 +71,34 @@ Publishing an image leaves deployments unchanged.
 [Renovate](renovate.json) opens pull requests. After CI passes, compatible minor, patch and digest updates
 can merge automatically. Review majors and 0.x minor updates. When moving to a new Node LTS line, change
 `.nvmrc` (`lts/<codename>`), the Dockerfile, `engines.node` and `@types/node` together.
+
+## Releases
+
+If a PR touches the image inputs listed in the `release-check` job, select exactly one release label.
+This includes the npm lockfile and development dependencies because the browser build uses them.
+Changes limited to documentation outside the image, tests or CI need no release label.
+
+| Label           | Effect                                                      |
+| --------------- | ----------------------------------------------------------- |
+| `release:patch` | Compatible fix or maintenance                               |
+| `release:minor` | Compatible feature                                          |
+| `release:major` | Breaking change, such as a required configuration migration |
+
+Replace Renovate's `release:review` with the appropriate label. After correcting labels, rerun failed jobs.
+Use squash or merge commits so the release workflow can find the PR. Avoid rebase merges and direct pushes.
+
+On `main`, CI checks all shipped changes since the last stable tag and uses the largest requested bump.
+It promotes the published digest to the exact version (with and without the `v` prefix), updates the
+major and minor aliases and creates a GitHub release. A documentation-only merge with no pending shipped
+changes keeps the current version. If a merged PR blocks publication, fix its labels and rerun the newest
+blocked `main` run.
+
+### First release
+
+1. From a checkout of [gh-tools](https://github.com/lipkau/gh-tools), run
+   `scripts/setup-release-labels.sh lipkau/baby-plotter`. Disable rebase merges in repository settings.
+2. Before merging the release workflow, review the current tip of `main` and approve a stable baseline.
+   Fetch `origin` and tag the reviewed commit in Baby Plotter. For example, for a baseline of `v0.1.0`,
+   run `git tag -a v0.1.0 <reviewed-sha> -m "Release baseline"` and `git push origin refs/tags/v0.1.0`.
+3. Ensure any shipped changes between that commit and the merge have valid labels. The baseline establishes
+   the starting version. The first patch merge after it publishes `v0.1.1`.

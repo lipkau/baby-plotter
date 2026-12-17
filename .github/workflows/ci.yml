@@ -14,7 +14,28 @@ permissions:
   contents: read
 
 jobs:
+  release-check:
+    name: Classify release changes
+    uses: lipkau/gh-tools/.github/workflows/release-check.yml@81e3b11e38e973d63c5dc879a149f5755ecfaa9b # container-image/v2.2.0
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      paths: |
+        Dockerfile
+        .dockerignore
+        LICENSE
+        NOTICE.md
+        package.json
+        package-lock.json
+        tsconfig.json
+        vite.config.ts
+        server/
+        shared/
+        web/
+
   check:
+    needs: release-check
     name: Lint, typecheck, test and build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -37,7 +58,7 @@ jobs:
   image:
     name: Docker image
     if: github.ref_type != 'tag'
-    needs: check
+    needs: [check, release-check]
     timeout-minutes: 30
     runs-on: ubuntu-latest
     concurrency:
@@ -46,17 +67,34 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     steps:
       - uses: lipkau/gh-tools/actions/container-image@81e3b11e38e973d63c5dc879a149f5755ecfaa9b # container-image/v2.2.0
+        id: image
         with:
+          version: ${{ needs.release-check.outputs.version }}
           latest: main
           # arm64 under emulation is slow; pull request images are amd64 only.
           pr-platforms: linux/amd64
 
+  release:
+    name: Release image
+    if: github.ref == 'refs/heads/main'
+    needs: [image, release-check]
+    uses: lipkau/gh-tools/.github/workflows/release-container.yml@81e3b11e38e973d63c5dc879a149f5755ecfaa9b # container-image/v2.2.0
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: read
+    with:
+      digest: ${{ needs.image.outputs.digest }}
+      paths: ${{ needs.release-check.outputs.paths }}
+
   ci-result:
     name: CI result
     if: always()
-    needs: [check, image]
+    needs: [release-check, check, image, release]
     runs-on: ubuntu-latest
     permissions: {}
     steps:

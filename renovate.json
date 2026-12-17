@@ -1,12 +1,39 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>lipkau/gh-tools//renovate/default"],
+  "extends": ["github>lipkau/gh-tools//renovate/default", "github>lipkau/gh-tools//renovate/container-release"],
   "packageRules": [
     {
       "description": "Keep the quick-start Compose example on the latest published build",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/lipkau/baby-plotter"],
       "enabled": false
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["patch", "digest", "pin", "pinDigest", "lockFileMaintenance"],
+      "addLabels": ["release:patch"],
+      "commitBody": "Release: patch",
+      "description": "The image installs the lockfile and bundles browser dependencies from devDependencies"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "!/^v?0\\./",
+      "addLabels": ["release:patch"],
+      "commitBody": "Release: patch"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "/^v?0\\./",
+      "addLabels": ["release:review"],
+      "automerge": false
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["major", "replacement", "rollback", "bump"],
+      "addLabels": ["release:review"],
+      "automerge": false
     }
   ]
 }

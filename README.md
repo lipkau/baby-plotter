@@ -218,3 +218,13 @@ Percentiles are for orientation. Talk to your paediatrician about how your kids 
 - [Report a vulnerability privately](.github/SECURITY.md)
 
 Use fictional examples in public reports. Leave out children's records, database files and credentials.
+
+## Releases and license
+
+For a repeatable install, replace `latest` with an exact version from
+[Releases](https://github.com/lipkau/baby-plotter/releases). The matching Git tag contains the source.
+For a moving tag, use the commit in the image's `org.opencontainers.image.revision` label.
+
+Baby Plotter’s original code is licensed under [GNU GPL version 3 only](LICENSE).
+See [the attribution notice](NOTICE.md) for the growth reference sources and their terms.
+The image includes both files at `/app/web/dist/LICENSE` and `/app/web/dist/NOTICE.md`.
