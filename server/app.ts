@@ -138,7 +138,10 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
     const kid = repo.getKid(p.data.kidId);
     if (!kid)
       return {
-        response: fail(c, 422, { error: "Kid not found", issues: [{ path: "kidId", message: "Choose a kid" }] }),
+        response: fail(c, 422, {
+          error: "Kid not found",
+          issues: [{ path: "kidId", message: "This kid no longer exists. Reload the page." }],
+        }),
       };
     requireEdit(c.get("viewer"), kid);
     if (p.data.date < kid.birthDate) {

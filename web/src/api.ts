@@ -43,6 +43,15 @@ export class RequestError extends Error {
   }
 }
 
+/** The part of a failed save that no form field shows: problems with other fields, or the error itself. */
+export function formError(error: Error | null, fields: readonly string[]): string | undefined {
+  if (!error) return undefined;
+  const issues = error instanceof RequestError ? Object.entries(error.issues) : [];
+  if (!issues.length) return error.message;
+  const unplaced = issues.filter(([path]) => !fields.includes(path)).map(([, message]) => message);
+  return unplaced.join(" ") || undefined;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {

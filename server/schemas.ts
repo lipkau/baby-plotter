@@ -7,7 +7,9 @@ const notInFuture = (iso: string) => !(dayNumber(iso) > Math.floor(Date.now() / 
 
 const isoDate = z.iso.date({ error: "Enter a valid date" });
 const emptyToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
-const optionalText = (max: number) => z.preprocess(emptyToNull, z.string().trim().max(max).nullable().default(null));
+const atMost = (max: number) => `Use at most ${max} characters`;
+const optionalText = (max: number) =>
+  z.preprocess(emptyToNull, z.string().trim().max(max, atMost(max)).nullable().default(null));
 const measurement = (min: number, max: number, unit: string) =>
   z.preprocess(
     emptyToNull,
@@ -21,7 +23,7 @@ const measurement = (min: number, max: number, unit: string) =>
 
 export const kidSchema = z
   .object({
-    name: z.string().trim().min(1, "Enter a name").max(60),
+    name: z.string({ error: "Enter a name" }).trim().min(1, "Enter a name").max(60, atMost(60)),
     sex: z.enum(["male", "female"], { error: "Choose boy or girl; the growth curves differ" }),
     birthDate: isoDate.refine(notInFuture, "Birth date is in the future"),
     dueDate: z.preprocess(emptyToNull, isoDate.nullable().default(null)),
@@ -31,7 +33,8 @@ export const kidSchema = z
     (k) => {
       if (!k.dueDate) return true;
       const gestationDays = 280 - (dayNumber(k.dueDate) - dayNumber(k.birthDate));
-      return gestationDays >= 22 * 7 && gestationDays <= 44 * 7;
+      // Not a number while the birth date is missing, which already has its own message.
+      return !(gestationDays < 22 * 7 || gestationDays > 44 * 7);
     },
     { path: ["dueDate"], message: "Due date must put birth between 22 and 44 weeks of gestation" },
   );
@@ -42,7 +45,7 @@ export const kidUpdateSchema = kidSchema.safeExtend({
 
 export const entrySchema = z
   .object({
-    kidId: z.number().int().positive(),
+    kidId: z.number({ error: "Choose a kid" }).int().positive(),
     date: isoDate.refine(notInFuture, "Date is in the future"),
     event: optionalText(40),
     weightKg: measurement(0.2, 150, "kg"),
@@ -64,9 +67,11 @@ const babyBuddyUrl = z
   .url({ protocol: /^https?$/, error: "Enter the Baby Buddy address, e.g. https://babybuddy.example.com" })
   .trim();
 
+const ENTER_TOKEN = "Enter the API key from your Baby Buddy user settings";
+
 export const babyBuddyConnectSchema = z.object({
   url: babyBuddyUrl,
-  token: z.string().trim().min(1, "Enter the API key from your Baby Buddy user settings"),
+  token: z.string({ error: ENTER_TOKEN }).trim().min(1, ENTER_TOKEN),
 });
 
 export const babyBuddyImportSchema = babyBuddyConnectSchema.extend({

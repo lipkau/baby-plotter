@@ -1,10 +1,13 @@
 import { type FormEvent, useId, useState } from "react";
 import type { Kid, Sex } from "../../../shared/types.ts";
-import { RequestError, useDeleteKid, useMe, useSaveKid, useUsers } from "../api.ts";
+import { formError, RequestError, useDeleteKid, useMe, useSaveKid, useUsers } from "../api.ts";
 import { dayNumber, formatGestationalAge, TERM_DAYS, todayIso } from "../lib/age.ts";
 import { KID_COLORS } from "../lib/palette.ts";
 import { sameIds } from "../lib/selection.ts";
 import { Field, Segmented } from "./ui.tsx";
+
+/** Form fields that show their own error. */
+const FIELDS = ["name", "sex", "birthDate", "dueDate", "ownerIds"];
 
 interface Props {
   kid?: Kid;
@@ -39,6 +42,7 @@ export function KidForm({ kid, onDone }: Props) {
   const save = useSaveKid();
   const remove = useDeleteKid();
   const issues = save.error instanceof RequestError ? save.error.issues : {};
+  const saveError = formError(save.error, FIELDS);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -158,9 +162,9 @@ export function KidForm({ kid, onDone }: Props) {
       )}
       {hasAccounts && !kid && <p className="field-hint">You'll be the owner. You can add other owners later.</p>}
 
-      {save.error && !Object.keys(issues).length && (
+      {saveError && (
         <p className="form-error" role="alert">
-          {save.error.message}
+          {saveError}
         </p>
       )}
       {remove.error && (
