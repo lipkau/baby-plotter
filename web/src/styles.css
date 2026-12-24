@@ -600,6 +600,8 @@ input::placeholder {
 
 .chart-focus {
   position: relative;
+  /* Browsers indent a figure by 40px, which pushed the chart past the panel's right edge. */
+  margin: 0;
   border-radius: var(--radius);
 }
 
@@ -610,6 +612,9 @@ input::placeholder {
 .chart svg {
   display: block;
   overflow: visible;
+  /* Dragging sideways steps through measurements; up and down still scrolls the page.
+     Chromium ignores this on .chart-hit, inside the SVG. */
+  touch-action: pan-y pinch-zoom;
 }
 
 .chart text {
@@ -786,6 +791,8 @@ input::placeholder {
 /* Tables */
 
 .table-wrap {
+  /* Contains the absolutely positioned .sr-only header, which otherwise widens the page on phones. */
+  position: relative;
   overflow-x: auto;
 }
 
