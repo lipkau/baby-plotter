@@ -148,14 +148,16 @@ export async function importBabyBuddy(
         for (const m of measurements[metric].filter((x) => x.child === mapping.babyBuddyId)) {
           let value = Number(m[ENDPOINTS[metric].field]);
           if (metric === "weight" && req.weightUnit === "g") value /= 1000;
-          const existing = repo.findEntryOn(kidId, m.date);
-          const merged: EntryInput = existing
-            ? { ...existing }
-            : { kidId, date: m.date, event: null, weightKg: null, lengthCm: null, headCm: null, note: null };
-          if (merged[field] !== null) {
+          // A day can hold several entries, and any of them may already have this value.
+          const sameDay = repo.listEntriesOn(kidId, m.date);
+          if (sameDay.some((e) => e[field] !== null)) {
             result.valuesSkipped++;
             continue;
           }
+          const existing = sameDay.at(0);
+          const merged: EntryInput = existing
+            ? { ...existing }
+            : { kidId, date: m.date, event: null, weightKg: null, lengthCm: null, headCm: null, note: null };
           merged[field] = Math.round(value * 1000) / 1000;
           // Shorten to the entry limits rather than lose the measurement over a long tag or note.
           merged.event ??= m.tags?.[0]?.trim().slice(0, 40) || null;

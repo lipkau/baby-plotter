@@ -175,6 +175,31 @@ describe("Baby Buddy import", () => {
     expect(again).toEqual({ kidsCreated: 0, entriesCreated: 0, entriesUpdated: 0, valuesSkipped: 3 });
   });
 
+  it("skips a value that any entry of that day already has", async () => {
+    const children = [{ babyBuddyId: 7, kidId: 1 }];
+    const req = json("POST", { url: "https://bb.example/", token: "secret", weightUnit: "g", children });
+    const runImport = async () => (await app.request("/api/import/babybuddy", req)).json();
+    await app.request("/api/kids", json("POST", twin));
+    const head = { kidId: 1, date: "2026-04-05", headCm: 33 };
+    const weight = { kidId: 1, date: "2026-04-05", weightKg: 2.6 };
+    await app.request("/api/entries", json("POST", head));
+    await app.request("/api/entries", json("POST", weight));
+
+    // Only the length is missing on that day; the weight is in the second entry.
+    expect(await runImport()).toEqual({
+      kidsCreated: 0,
+      entriesCreated: 1,
+      entriesUpdated: 1,
+      valuesSkipped: 1,
+    });
+    expect(await (await app.request("/api/entries")).json()).toMatchObject([
+      { date: "2026-03-02", weightKg: 1.89 },
+      { ...head, weightKg: null, lengthCm: 47.5 },
+      { ...weight, lengthCm: null, headCm: null },
+    ]);
+    expect(await runImport()).toMatchObject({ entriesCreated: 0, entriesUpdated: 0, valuesSkipped: 3 });
+  });
+
   it("reports a rejected key", async () => {
     vi.stubGlobal("fetch", async () => new Response("{}", { status: 401 }));
     const res = await app.request(
