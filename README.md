@@ -74,8 +74,23 @@ To restore, stop Baby Plotter and keep a copy of the current volume. Restore the
 volume mounted at `/data`, preserving file ownership. Start with the same image version and sign-in settings
 you used for the backup. Check that the children, measurements and owners are correct before upgrading.
 
-**Settings → Backup** downloads a JSON export of children and measurements. Baby Plotter has no JSON restore
-option. Use the volume backup to recover a working installation.
+### Children and measurements only
+
+**Settings → Backup** downloads every child and measurement as a JSON file, and **Restore a backup** reads it back.
+You see what each child would get before anything is saved, and you can leave children out.
+
+A restore only adds what is missing. It never changes or deletes a record:
+
+- A child is recognised by name and birth date. If you have renamed a child since, untick it, or you get it twice.
+- If a day now holds different measurements than the backup, yours stay and the backup's are left out.
+- Measurements you deleted, or moved to another date, come back on their old date.
+- To get back exactly the measurements in the backup, delete the child first, then restore.
+- If any part of the file is damaged, nothing is restored.
+
+The file names each child's owners, but a restore doesn't assign them.
+With OpenID Connect you become the owner of the children it creates, and it can only add to children you can edit.
+The file contains no users, sessions or settings, so use the volume backup to recover a whole installation.
+[ADR 2](docs/adr/0002-restore-only-adds.md) explains why it works this way.
 
 ## Sign-in
 

@@ -1155,6 +1155,12 @@ input::placeholder {
   height: 36px;
 }
 
+/* The file input inside is visually hidden, so its label shows the focus. */
+.button:has(input:focus-visible) {
+  outline: 2px solid var(--ink-1);
+  outline-offset: 2px;
+}
+
 .import-preview {
   display: grid;
   gap: 16px;

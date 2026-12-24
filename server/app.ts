@@ -8,11 +8,13 @@ import type { ApiError, Kid, Me } from "../shared/types.ts";
 import { type ApiEnv, canEdit, ForbiddenError, NO_ACCOUNTS, requireEdit, type Viewer } from "./access.ts";
 import { type AuthConfig, createOidcAuth } from "./auth.ts";
 import { BabyBuddyError, importBabyBuddy, previewBabyBuddy } from "./babybuddy.ts";
+import { exportBackup, previewRestore, restoreBackup } from "./backup.ts";
 import { type Db, transaction } from "./db.ts";
 import { createRepo, type StoredKid } from "./repo.ts";
 import {
   babyBuddyConnectSchema,
   babyBuddyImportSchema,
+  backupSchema,
   entrySchema,
   formatIssues,
   kidSchema,
@@ -76,7 +78,10 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
       await next();
     });
   }
-  app.use("/api/*", bodyLimit({ maxSize: 1024 * 1024 }));
+  const defaultLimit = bodyLimit({ maxSize: 1024 * 1024 });
+  // A backup holds every record at once, so it can outgrow the limit for a single one.
+  const backupLimit = bodyLimit({ maxSize: 16 * 1024 * 1024 });
+  app.use("/api/*", (c, next) => (c.req.path.startsWith("/api/import/backup") ? backupLimit : defaultLimit)(c, next));
 
   const api = new Hono<ApiEnv>();
 
@@ -187,12 +192,19 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
       "Content-Disposition",
       `attachment; filename="baby-plotter-${new Date().toISOString().slice(0, 10)}.json"`,
     );
-    return c.json({
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      kids: repo.listKids(),
-      entries: repo.listEntries(),
-    });
+    return c.json(exportBackup(repo));
+  });
+
+  api.post("/import/backup/preview", async (c) => {
+    const p = await parse(c, backupSchema);
+    if ("response" in p) return p.response;
+    return c.json(previewRestore(repo, p.data, c.get("viewer")));
+  });
+
+  api.post("/import/backup", async (c) => {
+    const p = await parse(c, backupSchema);
+    if ("response" in p) return p.response;
+    return c.json(restoreBackup(db, repo, p.data, c.get("viewer")));
   });
 
   api.post("/import/babybuddy/preview", async (c) => {

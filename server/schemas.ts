@@ -74,6 +74,36 @@ export const babyBuddyImportSchema = babyBuddyConnectSchema.extend({
   children: z.array(kidRef).min(1, "Choose at least one child"),
 });
 
+const NOT_A_BACKUP = "This is not a Baby Plotter backup";
+
+export const backupSchema = z
+  .object(
+    {
+      version: z.literal(1, {
+        error: (issue) =>
+          typeof issue.input === "number" ? "This backup comes from a different version of Baby Plotter" : NOT_A_BACKUP,
+      }),
+      exportedAt: z.iso.datetime(),
+      kids: z.array(kidSchema.safeExtend({ id: z.number().int().positive() })),
+      entries: z.array(entrySchema),
+    },
+    { error: NOT_A_BACKUP },
+  )
+  .superRefine(({ kids, entries }, ctx) => {
+    const birthDates = new Map(kids.map((k) => [k.id, k.birthDate]));
+    if (birthDates.size < kids.length) {
+      ctx.addIssue({ code: "custom", path: ["kids"], message: "Two kids have the same id" });
+    }
+    entries.forEach((e, i) => {
+      const birthDate = birthDates.get(e.kidId);
+      if (birthDate === undefined) {
+        ctx.addIssue({ code: "custom", path: ["entries", i, "kidId"], message: "This kid is not in the backup" });
+      } else if (e.date < birthDate) {
+        ctx.addIssue({ code: "custom", path: ["entries", i, "date"], message: "Date is before the kid's birth date" });
+      }
+    });
+  });
+
 /** One message per field: the first problem found is the one to fix first. */
 export function formatIssues(error: z.ZodError) {
   const seen = new Set<string>();
