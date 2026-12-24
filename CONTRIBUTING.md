@@ -5,12 +5,13 @@ Use fictional records in tests, screenshots and reports. Keep backups and creden
 
 ## Develop
 
-Needs Node 26 (it runs the TypeScript server directly and uses the built-in `node:sqlite`).
+Needs the Node version in `.nvmrc`, which `nvm use` picks. Node runs the TypeScript server directly and
+provides the built-in `node:sqlite`.
 
 ```bash
 nvm use
 npm ci
-npm run dev        # API on :3000, Vite on :5173 with a proxy to the API
+npm run dev        # the API, and Vite with a proxy to it; each prints its URL
 
 # In a separate terminal
 npm test
