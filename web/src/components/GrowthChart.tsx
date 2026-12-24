@@ -2,7 +2,7 @@ import { scaleLinear } from "d3-scale";
 import { area, curveMonotoneX, line } from "d3-shape";
 import {
   type KeyboardEvent,
-  type PointerEvent,
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -267,7 +267,18 @@ export function GrowthChart(props: Props) {
     return bestD < 80 ? best : null;
   };
 
-  const onPointerMove = (e: PointerEvent<SVGRectElement>) => {
+  // Pointing outside closes the details: a tap elsewhere does not reliably blur the chart on touch screens.
+  const isActive = active !== null;
+  useEffect(() => {
+    if (!isActive) return;
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setActive(null);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [isActive, ref]);
+
+  const showNearest = (e: MouseEvent<SVGRectElement>) => {
     const box = e.currentTarget.ownerSVGElement?.getBoundingClientRect();
     if (box) setActive(pickNearest(e.clientX - box.left, e.clientY - box.top));
   };
@@ -427,12 +438,20 @@ export function GrowthChart(props: Props) {
 
             <rect
               className="chart-hit"
-              x={M.left}
+              // Reaches past the plot so that a point on its edge, such as the birth weight, is easy to hit.
+              x={M.left - 14}
               y={M.top}
-              width={Math.max(0, width - right - M.left)}
+              width={Math.max(0, width - right - M.left + 28)}
               height={plotBottom - M.top}
-              onPointerMove={onPointerMove}
-              onPointerLeave={() => setActive(null)}
+              onPointerMove={showNearest}
+              // A tap moves no pointer. A touch that scrolls the page is cancelled and never gets here.
+              onPointerUp={showNearest}
+              onPointerLeave={(e) => {
+                // Lifting a finger also "leaves"; the details must outlast the tap to be read.
+                if (e.pointerType !== "touch") setActive(null);
+              }}
+              // The browser took over the touch to scroll the page.
+              onPointerCancel={() => setActive(null)}
             />
           </svg>
         )}
@@ -443,11 +462,21 @@ export function GrowthChart(props: Props) {
           <div
             className="chart-tooltip"
             aria-hidden="true"
-            style={{
-              left: ax > width - 240 ? ax - 14 : ax + 14,
-              top: Math.min(Math.max(ay - 24, 4), height - 120),
-              transform: ax > width - 240 ? "translateX(-100%)" : undefined,
-            }}
+            style={
+              compact
+                ? {
+                    // Too narrow for a side placement: go above or below the point, and shift sideways
+                    // in proportion to its position so the box never leaves the chart.
+                    left: ax,
+                    top: ay > height / 2 ? ay - 16 : ay + 16,
+                    transform: `translate(${(-100 * ax) / width}%, ${ay > height / 2 ? "-100%" : "0"})`,
+                  }
+                : {
+                    left: ax > width - 240 ? ax - 14 : ax + 14,
+                    top: Math.min(Math.max(ay - 24, 4), height - 120),
+                    transform: ax > width - 240 ? "translateX(-100%)" : undefined,
+                  }
+            }
           >
             {props.renderTooltip(active.point)}
           </div>

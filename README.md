@@ -191,6 +191,12 @@ The overview starts with every kid. Select a kid's name to hide them: the name f
 chart and the table. Select it again to bring them back. Your browser remembers your choice. Each kid's own page is in
 the menu at the top.
 
+## Read a measurement
+
+Point at a measurement in a chart to see its value, percentile, date and age.
+On a touch screen, tap it or drag sideways across the chart.
+With a keyboard, focus the chart and use the arrow keys.
+
 ## Share a chart
 
 **Copy image** above a chart puts it on the clipboard as a PNG, with its title, legend, notes and today's date, so you
