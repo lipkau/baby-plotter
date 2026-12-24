@@ -58,7 +58,7 @@ For a change to growth calculations, cite the source table or paper and check a 
 ## CI and container images
 
 [CI](.github/workflows/ci.yml) checks release labels first, then runs workflow lint, Biome, TypeScript, Vitest and the production build.
-After those pass it builds the image. Branch protection requires the combined **CI result** check.
+After those pass it builds the image, starts it with `tests/smoke.sh` and publishes it if that passes. Branch protection requires the combined **CI result** check.
 
 | Event                        | Image at `ghcr.io/lipkau/baby-plotter`           |
 | ---------------------------- | ------------------------------------------------ |
