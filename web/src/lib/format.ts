@@ -45,3 +45,5 @@ export function parseDecimal(raw: string): number | null {
   const v = Number(s);
   return Number.isFinite(v) ? v : null;
 }
+
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

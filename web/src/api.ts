@@ -4,12 +4,16 @@ import type {
   BabyBuddyImportRequest,
   BabyBuddyImportResult,
   BabyBuddyPreview,
+  Backup,
+  BackupKidPlan,
   Entry,
   EntryInput,
   Kid,
   KidUpdate,
   Me,
   Owner,
+  RestoreRequest,
+  RestoreResult,
 } from "../../shared/types.ts";
 
 export const queryClient = new QueryClient({
@@ -110,6 +114,30 @@ export function useImportBabyBuddy() {
   const onSuccess = useInvalidate();
   return useMutation({
     mutationFn: (req: BabyBuddyImportRequest) => request<BabyBuddyImportResult>("POST", "/import/babybuddy", req),
+    onSuccess,
+  });
+}
+
+/** Reads a backup file and asks the server what restoring it would add. Changes nothing. */
+export const usePreviewBackup = () =>
+  useMutation({
+    mutationFn: async (file: File) => {
+      const backup: unknown = await file
+        .text()
+        .then(JSON.parse)
+        .catch(() => {
+          throw new RequestError({ error: "This is not a Baby Plotter backup. Choose the .json file you downloaded." });
+        });
+      const plans = await request<BackupKidPlan[]>("POST", "/import/backup/preview", backup);
+      // The server has checked it by now.
+      return { backup: backup as Backup, plans };
+    },
+  });
+
+export function useRestoreBackup() {
+  const onSuccess = useInvalidate();
+  return useMutation({
+    mutationFn: (req: RestoreRequest) => request<RestoreResult>("POST", "/import/backup", req),
     onSuccess,
   });
 }
