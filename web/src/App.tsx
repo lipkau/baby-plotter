@@ -1,3 +1,4 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import type { Me } from "../../shared/types.ts";
@@ -17,12 +18,11 @@ import { SignedOut } from "./pages/SignedOut.tsx";
 export function App() {
   const me = useMe();
   if (me.isPending) return null;
-  if (me.error) {
+  // A failed refresh keeps the last answer. Replacing the page then would throw away a half-filled form.
+  if (me.data === undefined) {
     return (
       <main className="page">
-        <p className="notice notice-error" role="alert">
-          {me.error.message}
-        </p>
+        <LoadError queries={[me]} />
       </main>
     );
   }
@@ -30,7 +30,36 @@ export function App() {
   return <SignedInApp me={me.data} />;
 }
 
+type LoadQuery = Pick<UseQueryResult, "data" | "error" | "isFetching" | "refetch">;
+
+/** Says what could not be loaded or refreshed. Shows nothing while every query is fine. */
+function LoadError({ queries }: { queries: LoadQuery[] }) {
+  const failed = queries.filter((q) => q.error);
+  if (!failed.length) return null;
+  const hasData = queries.every((q) => q.data !== undefined);
+  const retrying = failed.some((q) => q.isFetching);
+  return (
+    <div className="notice notice-error notice-action" role={hasData ? "status" : "alert"}>
+      <p>
+        {hasData && "Could not refresh, so this page may be out of date. "}
+        {failed[0].error?.message}
+      </p>
+      <button
+        type="button"
+        className="button"
+        disabled={retrying}
+        onClick={() => {
+          for (const q of failed) q.refetch();
+        }}
+      >
+        {retrying ? "Trying again…" : "Try again"}
+      </button>
+    </div>
+  );
+}
+
 function SignedInApp({ me }: { me: Me }) {
+  const session = useMe();
   const kids = useKids();
   const entries = useEntries();
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -41,7 +70,6 @@ function SignedInApp({ me }: { me: Me }) {
   const pageKid = kidList.find((k) => k.id === pageKidId);
   // On the page of a kid you can't edit, a measurement would end up with another kid.
   const canAddEntry = pageKid ? pageKid.canEdit : kidList.some((k) => k.canEdit);
-  const loadError = kids.error ?? entries.error;
 
   return (
     <DialogContext.Provider value={setDialog}>
@@ -88,20 +116,17 @@ function SignedInApp({ me }: { me: Me }) {
       </header>
 
       <main id="main" className="page">
-        {loadError ? (
-          <p className="notice notice-error" role="alert">
-            {loadError.message}
-          </p>
-        ) : kids.isPending || entries.isPending ? null : (
+        <LoadError queries={[session, kids, entries]} />
+        {kids.data && entries.data && (
           <Switch>
             <Route path="/">
-              <Overview kids={kidList} entries={entries.data ?? []} />
+              <Overview kids={kids.data} entries={entries.data} />
             </Route>
             <Route path="/kids/:id">
               {(params) => {
                 const kid = kidList.find((k) => k.id === Number(params.id));
                 return kid ? (
-                  <KidPage kid={kid} entries={entries.data ?? []} />
+                  <KidPage kid={kid} entries={entries.data} />
                 ) : (
                   <p className="notice">
                     This kid no longer exists. <Link href="/">Back to the overview</Link>

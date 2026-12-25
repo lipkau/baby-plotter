@@ -52,6 +52,24 @@ describe("kids", () => {
     expect((await res.json()).issues[0].path).toBe("dueDate");
   });
 
+  it("asks only for the birth date when it is missing next to a due date", async () => {
+    const res = await app.request("/api/kids", json("POST", { ...twin, birthDate: "" }));
+    expect((await res.json()).issues).toEqual([{ path: "birthDate", message: "Enter a valid date" }]);
+  });
+
+  it("explains missing and overlong text in plain words", async () => {
+    const issues = async (path: string, body: unknown) =>
+      (await (await app.request(path, json("POST", body))).json()).issues;
+    const { name: _, ...unnamed } = twin;
+    expect(await issues("/api/kids", unnamed)).toEqual([{ path: "name", message: "Enter a name" }]);
+    expect(await issues("/api/kids", { ...twin, name: "x".repeat(61) })).toEqual([
+      { path: "name", message: "Use at most 60 characters" },
+    ]);
+    expect(await issues("/api/entries", { date: "2026-03-02", weightKg: 1.9 })).toEqual([
+      { path: "kidId", message: "Choose a kid" },
+    ]);
+  });
+
   it("deletes a kid with its measurements", async () => {
     await app.request("/api/kids", json("POST", twin));
     await app.request("/api/entries", json("POST", { kidId: 1, date: "2026-03-02", weightKg: 1.9 }));

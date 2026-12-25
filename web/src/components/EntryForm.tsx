@@ -1,6 +1,6 @@
 import { type FormEvent, useId, useMemo, useState } from "react";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
-import { RequestError, useDeleteEntry, useSaveEntry } from "../api.ts";
+import { formError, RequestError, useDeleteEntry, useSaveEntry } from "../api.ts";
 import { formatPercentile, REFERENCE_SETS, type ReferenceSetId, score } from "../growth/reference.ts";
 import { ageDays, formatAgeOn, isPreterm, todayIso } from "../lib/age.ts";
 import { formatNumber, isGrams, METRIC_INFO, METRICS, parseDecimal, parseWeightKg } from "../lib/format.ts";
@@ -9,6 +9,8 @@ import { useSetting } from "../lib/settings.ts";
 import { Field, KidDot } from "./ui.tsx";
 
 const U_EXAMS = ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U7a", "U8", "U9", "U10", "U11", "J1"];
+/** Form fields that show their own error. */
+const FIELDS = ["date", "event", "note", ...METRICS.map((m) => METRIC_INFO[m].field)];
 
 interface Props {
   kids: Kid[];
@@ -35,6 +37,7 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
   const remove = useDeleteEntry();
   const [unparsed, setUnparsed] = useState<Partial<Record<string, string>>>({});
   const issues = { ...(save.error instanceof RequestError ? save.error.issues : {}), ...unparsed };
+  const saveError = formError(save.error, FIELDS);
   const kid = editable.find((k) => k.id === kidId);
 
   const parsed: Record<Metric, number | null> = {
@@ -77,7 +80,10 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
       ]),
     );
     setUnparsed(invalid);
-    if (Object.keys(invalid).length) return;
+    if (Object.keys(invalid).length) {
+      save.reset();
+      return;
+    }
     save.mutate(
       {
         id: editing?.id,
@@ -179,9 +185,9 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
         <textarea id={`${id}-note`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
       </Field>
 
-      {save.error && !Object.keys(issues).length && (
+      {saveError && (
         <p className="form-error" role="alert">
-          {save.error.message}
+          {saveError}
         </p>
       )}
       {remove.error && (

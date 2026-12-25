@@ -906,6 +906,14 @@ input::placeholder {
   border-color: #4a2323;
 }
 
+.notice-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
 /* Forms */
 
 .form {
