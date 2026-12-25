@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createApp } from "../server/app.ts";
 import { ConfigError, type OidcConfig, readAuthConfig, safeReturnTo } from "../server/auth.ts";
 import { type Db, openDb } from "../server/db.ts";
+import { seal, open as unseal } from "../server/token-cipher.ts";
 
 const APP_URL = "https://plotter.example";
 const oliver = { sub: "user-1", name: "Oliver", email: "oliver@example.com" };
@@ -138,6 +139,128 @@ describe("OIDC sign-in", () => {
     });
     const res = await offline.request("/auth/login");
     expect(res.headers.get("location")).toBe("/signed-out?error=unreachable");
+  });
+});
+
+describe("session length", () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  let refreshes: number;
+  /** Changes what the provider answers to a refresh. */
+  let answer: ((response: { statusCode: number; body: unknown }) => void) | undefined;
+
+  type TokenRequest = { body: { grant_type?: string } };
+  type TokenResponse = { statusCode: number; body: unknown };
+  const onToken = (response: TokenResponse, req: TokenRequest) => {
+    if (req.body.grant_type !== "refresh_token") return;
+    refreshes++;
+    answer?.(response);
+  };
+  const onRevoke = vi.fn();
+
+  beforeEach(() => {
+    refreshes = 0;
+    answer = undefined;
+    onRevoke.mockClear();
+    provider.service.on("beforeResponse", onToken as never);
+    provider.service.on("beforeRevoke", onRevoke);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    provider.service.off("beforeResponse", onToken as never);
+    provider.service.off("beforeRevoke", onRevoke);
+    vi.restoreAllMocks();
+  });
+
+  async function open() {
+    const headers = { cookie: cookie(await signIn(), "bp_session") as string };
+    return (path = "/api/me") => app.request(path, { headers });
+  }
+  /** Lets time pass for every session. */
+  const wait = (ms: number) =>
+    db.exec(`UPDATE sessions SET checked_at = checked_at - ${ms}, expires_at = expires_at - ${ms}`);
+
+  it("lasts for as long as the app is used, and asks the provider at most hourly", async () => {
+    const get = await open();
+    for (let i = 0; i < 4; i++) {
+      wait(20 * DAY);
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect(cookie(res, "bp_session")).toBeTruthy();
+      expect((await get()).status).toBe(200);
+    }
+    expect(refreshes).toBe(4);
+    wait(31 * DAY);
+    expect((await get()).status).toBe(401);
+  });
+
+  it("uses a refresh token once for requests that arrive together", async () => {
+    const get = await open();
+    wait(2 * HOUR);
+    const all = await Promise.all(["/api/me", "/api/kids", "/api/entries", "/api/users"].map(get));
+    expect(all.map((res) => res.status)).toEqual([200, 200, 200, 200]);
+    expect(refreshes).toBe(1);
+  });
+
+  it("ends when the provider refuses the refresh token", async () => {
+    const get = await open();
+    answer = (response) => Object.assign(response, { statusCode: 400, body: { error: "invalid_grant" } });
+    expect((await get()).status).toBe(200);
+    wait(HOUR);
+    expect((await get()).status).toBe(401);
+    expect(db.prepare("SELECT * FROM sessions").all()).toEqual([]);
+  });
+
+  it("ends when the provider answers for another account", async () => {
+    const get = await open();
+    identity = { sub: "user-2", name: "Someone else" };
+    wait(HOUR);
+    expect((await get()).status).toBe(401);
+    expect(onRevoke).toHaveBeenCalledOnce();
+  });
+
+  it("applies a change of groups at the next check", async () => {
+    db.exec("INSERT INTO kids (name, sex, birth_date) VALUES ('Mia', 'female', '2026-03-01')");
+    identity = { ...oliver, groups: ["Plotter Admins"] };
+    const get = await open();
+    expect(await (await get("/api/kids")).json()).toMatchObject([{ canEdit: true }]);
+    identity = { ...oliver, groups: [] };
+    wait(HOUR);
+    expect(await (await get("/api/kids")).json()).toMatchObject([{ canEdit: false }]);
+  });
+
+  it("survives a provider that is down, but not for more than a day", async () => {
+    const get = await open();
+    answer = (response) => Object.assign(response, { statusCode: 502, body: {} });
+    wait(2 * HOUR);
+    expect((await get()).status).toBe(200);
+    expect((await get()).status).toBe(200);
+    expect(refreshes).toBe(1);
+    wait(23 * HOUR);
+    expect((await get()).status).toBe(401);
+  });
+
+  it("isn't extended without a refresh token", async () => {
+    const get = await open();
+    db.exec("UPDATE sessions SET refresh_token = NULL");
+    wait(29 * DAY);
+    expect((await get()).status).toBe(200);
+    wait(2 * DAY);
+    expect((await get()).status).toBe(401);
+    expect(refreshes).toBe(0);
+  });
+
+  it("revokes the refresh token when signing out", async () => {
+    const headers = { cookie: cookie(await signIn(), "bp_session") as string };
+    expect((await app.request("/auth/logout", { method: "POST", headers })).status).toBe(303);
+    expect(onRevoke).toHaveBeenCalledOnce();
+  });
+
+  it("stores the refresh token so that only the cookie can decrypt it", () => {
+    const sealed = seal("cookie", "refresh");
+    expect(Buffer.from(sealed).includes("refresh")).toBe(false);
+    expect(unseal("cookie", sealed)).toBe("refresh");
+    expect(() => unseal("another cookie", sealed)).toThrow();
   });
 });
 
@@ -294,7 +417,11 @@ describe("auth configuration", () => {
     expect(readAuthConfig({})).toEqual({ mode: "none" });
     expect(readAuthConfig({ BASIC_AUTH_USER: "u", BASIC_AUTH_PASSWORD: "p" }).mode).toBe("basic");
     const oidc = { OIDC_ISSUER: "https://auth.example/application/o/bp/", OIDC_CLIENT_ID: "id", APP_URL: APP_URL };
-    expect(readAuthConfig(oidc)).toMatchObject({ mode: "oidc", scopes: "openid profile email", sessionDays: 30 });
+    expect(readAuthConfig(oidc)).toMatchObject({
+      mode: "oidc",
+      scopes: "openid profile email offline_access",
+      sessionDays: 30,
+    });
     expect(readAuthConfig({ ...oidc, OIDC_ADMIN_GROUP: "Admins" })).toMatchObject({ adminGroup: "Admins" });
     // Compose passes an unset variable as an empty string, which must not match any group.
     expect(readAuthConfig({ ...oidc, OIDC_ADMIN_GROUP: "" })).toMatchObject({ adminGroup: undefined });
