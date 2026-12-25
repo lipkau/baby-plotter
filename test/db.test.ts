@@ -8,6 +8,8 @@ it("adds ownership to an existing database without losing kids or measurements",
     DROP TABLE kid_owners;
     DROP TABLE users;
     ALTER TABLE sessions DROP COLUMN group_names;
+    ALTER TABLE sessions DROP COLUMN refresh_token;
+    ALTER TABLE sessions DROP COLUMN checked_at;
     PRAGMA user_version = 2;
     INSERT INTO kids (name, sex, birth_date) VALUES ('Mia', 'female', '2026-03-01');
     INSERT INTO entries (kid_id, date, weight_kg) VALUES (1, '2026-03-02', 3.4);

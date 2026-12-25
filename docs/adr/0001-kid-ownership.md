@@ -28,5 +28,5 @@ change their own. Kids added before this, or while the app ran without user acco
 - The app stores a user at their first sign-in, so only people who have signed in can become owners.
 - Users are identified by the provider's `sub` claim. If that changes, for example through authentik's **Subject mode**,
   they become new users and an admin has to assign their kids again.
-- Groups are read at sign-in and kept with the session. A change in the provider applies after the next sign-in. A
-  change to `OIDC_ADMIN_GROUP` applies after a restart.
+- Groups are kept with the session. [ADR 3](0003-confirmed-sessions.md) describes when a change in the provider applies.
+  A change to `OIDC_ADMIN_GROUP` applies after a restart.

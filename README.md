@@ -94,15 +94,16 @@ Basic auth and OpenID Connect can't be combined.
    - **Authorization flow**: `default-provider-authorization-implicit-consent` (or the explicit-consent flow if you
      want a confirmation screen)
    - **Client type**: Confidential
-   - **Grant types**: only **Authorization code**. Without it, authentik rejects the sign-in with "invalid_request",
-     and the app shows "Sign-in did not complete". The app keeps its own session, so it needs no refresh tokens.
+   - **Grant types**: only **Authorization code** and **Refresh token**. Without the first, authentik rejects the
+     sign-in with "invalid_request", and the app shows "Sign-in did not complete". Without the second, you're signed
+     out after an hour.
    - **Redirect URIs**:
      - `https://babyplotter.example.com/auth/callback`, matching mode Strict, type **Authorization**
      - `https://babyplotter.example.com/signed-out`, matching mode Strict, type **Logout**. Without it, signing out
        ends on a blank authentik page.
    - **Invalidation flow** (under advanced flow settings): pick what **Sign out** should do, see [Signing out](#signing-out)
    - **Signing key**: `authentik Self-signed Certificate`
-   - **Scopes**: keep `openid`, `email` and `profile`
+   - **Scopes**: keep `openid`, `email` and `profile`, and add `offline_access`, see [Staying signed in](#staying-signed-in)
 
 2. Under **Applications → Applications → Create**, name it Baby Plotter, use the slug `baby-plotter`, and pick the
    provider. To control who may sign in, add a binding to your family group under the application's **Policy / Group /
@@ -119,19 +120,32 @@ Basic auth and OpenID Connect can't be combined.
      OIDC_ADMIN_GROUP: authentik Admins
    ```
 
-| Variable             | Default                | Purpose                                                                                   |
-| -------------------- | ---------------------- | ----------------------------------------------------------------------------------------- |
-| `APP_URL`            | required               | The address you open the app at, origin only. Sign-in returns to `APP_URL/auth/callback`. |
-| `OIDC_ISSUER`        | required               | authentik shows it on the provider page as **OpenID Configuration Issuer**                |
-| `OIDC_CLIENT_ID`     | required               | From the provider                                                                         |
-| `OIDC_CLIENT_SECRET` | unset                  | From the provider; leave unset only for a public client                                   |
-| `OIDC_SCOPES`        | `openid profile email` | Scopes to request                                                                         |
-| `OIDC_ADMIN_GROUP`   | unset                  | Members of this group can edit every kid, see [Owners and admins](#owners-and-admins)     |
-| `SESSION_DAYS`       | `30`                   | How long you stay signed in without using the app; each day of use extends it             |
+| Variable             | Default                               | Purpose                                                                                   |
+| -------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `APP_URL`            | required                              | The address you open the app at, origin only. Sign-in returns to `APP_URL/auth/callback`. |
+| `OIDC_ISSUER`        | required                              | authentik shows it on the provider page as **OpenID Configuration Issuer**                |
+| `OIDC_CLIENT_ID`     | required                              | From the provider                                                                         |
+| `OIDC_CLIENT_SECRET` | unset                                 | From the provider; leave unset only for a public client                                   |
+| `OIDC_SCOPES`        | `openid profile email offline_access` | Scopes to request                                                                         |
+| `OIDC_ADMIN_GROUP`   | unset                                 | Members of this group can edit every kid, see [Owners and admins](#owners-and-admins)     |
+| `SESSION_DAYS`       | `30`                                  | How long you stay signed in without using the app                                         |
 
 The container talks to authentik directly to discover its endpoints and exchange the sign-in code, so `OIDC_ISSUER`
 must be reachable from inside the container, not just from your browser. Sessions live in the database, so you stay
 signed in across restarts and deploys.
+
+### Staying signed in
+
+You stay signed in until you haven't used the app for `SESSION_DAYS`.
+While you use it, the app asks the provider every hour, with a refresh token, whether your account is still active, and updates your name and groups.
+If the provider can't be reached, a session lasts a day from the last check.
+
+- Without the `offline_access` scope the app gets no refresh token, and a session ends `SESSION_DAYS` after the sign-in.
+- authentik's **Refresh Token validity** is 30 days by default. Raise it if you set `SESSION_DAYS` higher.
+- Deactivating someone's authentik account signs them out within an hour.
+  Removing them from the group that is bound to the application only stops their next sign-in, because authentik doesn't check that for a refresh token.
+
+[ADR 3](docs/adr/0003-confirmed-sessions.md) explains why it works this way.
 
 ### Owners and admins
 
@@ -149,16 +163,15 @@ Kids from before this feature, or added without OpenID Connect, have no owner. O
 the upgrade can be chosen as owners right away, and everyone else after they first sign in.
 
 The app reads group names from the ID token's `groups` claim. authentik's default `profile` scope includes it, as long
-as **Include claims in id_token** stays on in the provider. Groups are read at sign-in, so after changing someone's
-groups, have them sign out and in again. Removing someone from the admin group doesn't end their sessions, so they stay
-an admin until they do.
+as **Include claims in id_token** stays on in the provider.
+With a refresh token, a change of someone's groups applies [within an hour](#staying-signed-in); without one, at their next sign-in.
 
 With basic auth or no sign-in there are no user accounts, and everyone can edit everything.
 [ADR 1](docs/adr/0001-kid-ownership.md) explains why it works this way.
 
 ### Signing out
 
-**Sign out** always ends the app's own session, then hands over to authentik, which runs the provider's
+**Sign out** always ends the app's own session and revokes its refresh token, then hands over to authentik, which runs the provider's
 **invalidation flow** and returns to `/signed-out`. The flow decides whether you stay signed in to authentik:
 
 | Invalidation flow                              | After signing out                                                                                                    |

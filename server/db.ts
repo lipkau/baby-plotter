@@ -54,6 +54,11 @@ const MIGRATIONS = [
      SELECT sub, name FROM (SELECT sub, name, MAX(created_at) FROM sessions GROUP BY sub);
    DELETE FROM sessions;
    ALTER TABLE sessions ADD COLUMN group_names TEXT NOT NULL DEFAULT '[]';`,
+  // The refresh token is encrypted with a key that only the browser's cookie yields, so a copy of
+  // the database still contains nothing usable. checked_at is when the provider last confirmed the
+  // account.
+  `ALTER TABLE sessions ADD COLUMN refresh_token BLOB;
+   ALTER TABLE sessions ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export type Db = DatabaseSync;
