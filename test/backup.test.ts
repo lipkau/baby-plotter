@@ -103,6 +103,32 @@ describe("restoring a backup", () => {
     expect(new Set(repo.listKids().map((k) => k.color)).size).toBe(3);
   });
 
+  it("keeps two records of the same kid apart, also when only one is chosen or left", async () => {
+    repo.createKid(mia, null);
+    repo.createKid(mia, null);
+    repo.createEntry(entry(1, "2026-03-02", 1.9));
+    repo.createEntry(entry(2, "2026-03-03", 2));
+    const backup = await exported();
+
+    repo.deleteEntry(2);
+    expect(await restore({ ...backup, kidIds: [2] })).toEqual({ kidsCreated: 0, entriesCreated: 1, conflicts: 0 });
+    expect(repo.listEntries()).toMatchObject(backup.entries);
+
+    repo.deleteKid(1);
+    expect(await preview(backup)).toMatchObject([
+      { backupId: 1, isNew: true, entriesToAdd: 1 },
+      { backupId: 2, isNew: false, entriesToAdd: 0 },
+    ]);
+  });
+
+  it("restores only the chosen kids", async () => {
+    seed();
+    const backup = await exported();
+    db.exec("DELETE FROM kids");
+    expect(await restore({ ...backup, kidIds: [2] })).toEqual({ kidsCreated: 1, entriesCreated: 2, conflicts: 0 });
+    expect(repo.listKids()).toMatchObject([lea]);
+  });
+
   it("accepts a backup larger than the limit for other requests", async () => {
     repo.createKid(mia, null);
     const entries = Array.from({ length: 2500 }, () => ({ ...entry(1, "2026-03-02", 1.9), note: "x".repeat(500) }));

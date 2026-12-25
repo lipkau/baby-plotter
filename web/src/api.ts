@@ -12,6 +12,7 @@ import type {
   KidUpdate,
   Me,
   Owner,
+  RestoreRequest,
   RestoreResult,
 } from "../../shared/types.ts";
 
@@ -136,7 +137,7 @@ export const usePreviewBackup = () =>
 export function useRestoreBackup() {
   const onSuccess = useInvalidate();
   return useMutation({
-    mutationFn: (backup: Backup) => request<RestoreResult>("POST", "/import/backup", backup),
+    mutationFn: (req: RestoreRequest) => request<RestoreResult>("POST", "/import/backup", req),
     onSuccess,
   });
 }

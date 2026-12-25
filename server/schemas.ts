@@ -84,7 +84,7 @@ export const backupSchema = z
           typeof issue.input === "number" ? "This backup comes from a different version of Baby Plotter" : NOT_A_BACKUP,
       }),
       exportedAt: z.iso.datetime(),
-      kids: z.array(kidSchema.safeExtend({ id: z.number().int().positive() })),
+      kids: z.array(kidSchema.safeExtend({ id: z.number().int().positive(), color: z.number().int().min(0).max(7) })),
       entries: z.array(entrySchema),
     },
     { error: NOT_A_BACKUP },
@@ -103,6 +103,8 @@ export const backupSchema = z
       }
     });
   });
+
+export const restoreSchema = backupSchema.safeExtend({ kidIds: z.array(z.number().int().positive()).optional() });
 
 /** One message per field: the first problem found is the one to fix first. */
 export function formatIssues(error: z.ZodError) {

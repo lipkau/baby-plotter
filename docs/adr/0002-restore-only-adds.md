@@ -14,6 +14,7 @@ A restore can also do harm: someone may pick an old file, or one that covers kid
 - The server first reports what it would add for each kid, and writes only after the user confirms.
 - The server validates the whole file with the same rules as manual input, then writes everything in one transaction.
 - A kid is the same if name and birth date match. Ids differ between installations, and SQLite reuses them.
+  Only when several kids share both, for example because each parent recorded the same child, does the id decide.
 - If a day holds a measurement that the backup lacks, the current day wins.
 - Owners are not restored. Whoever restores a kid becomes its first owner, as with any new kid.
 
@@ -29,4 +30,4 @@ A restore can also do harm: someone may pick an old file, or one that covers kid
 
 - Restoring the same file twice adds nothing the second time.
 - Measurements that were deleted or moved to another date since the export come back on their old date.
-- A kid renamed since the export would be created again, so the preview lets the user leave kids out.
+- A kid whose name or birth date changed since the export would be created again, so the preview lets the user leave kids out.

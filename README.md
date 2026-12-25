@@ -81,7 +81,7 @@ You see what each child would get before anything is saved, and you can leave ch
 
 A restore only adds what is missing. It never changes or deletes a record:
 
-- A child is recognised by name and birth date. If you have renamed a child since, untick it, or you get it twice.
+- A child is recognised by name and birth date. If you have changed either since, untick the child, or you get it twice.
 - If a day now holds different measurements than the backup, yours stay and the backup's are left out.
 - Measurements you deleted, or moved to another date, come back on their old date.
 - To get back exactly the measurements in the backup, delete the child first, then restore.

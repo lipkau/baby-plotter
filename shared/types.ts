@@ -69,7 +69,7 @@ export interface BabyBuddyImportResult {
   valuesSkipped: number;
 }
 
-export type BackupKid = KidInput & { id: number };
+export type BackupKid = KidInput & { id: number; color: number };
 
 /** What GET /api/export returns and the restore reads. */
 export interface Backup {
@@ -78,6 +78,12 @@ export interface Backup {
   kids: BackupKid[];
   /** kidId refers to the ids in this file, not to those in the database. */
   entries: EntryInput[];
+}
+
+/** The whole backup, so that kids are matched as in the preview, and which of its kids to restore. */
+export interface RestoreRequest extends Backup {
+  /** Leave it out to restore all. */
+  kidIds?: number[];
 }
 
 /** What restoring one kid of a backup would do. */

@@ -19,6 +19,7 @@ import {
   formatIssues,
   kidSchema,
   kidUpdateSchema,
+  restoreSchema,
 } from "./schemas.ts";
 
 export interface AppOptions {
@@ -202,7 +203,7 @@ export function createApp({ db, auth = { mode: "none" } }: AppOptions) {
   });
 
   api.post("/import/backup", async (c) => {
-    const p = await parse(c, backupSchema);
+    const p = await parse(c, restoreSchema);
     if ("response" in p) return p.response;
     return c.json(restoreBackup(db, repo, p.data, c.get("viewer")));
   });

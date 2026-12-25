@@ -53,14 +53,8 @@ export function RestoreBackup({ hasAccounts }: { hasAccounts: boolean }) {
 
   const start = () => {
     if (!preview.data) return;
-    const { backup } = preview.data;
-    const ids = new Set(chosen.map((p) => p.backupId));
     restore.mutate(
-      {
-        ...backup,
-        kids: backup.kids.filter((k) => ids.has(k.id)),
-        entries: backup.entries.filter((e) => ids.has(e.kidId)),
-      },
+      { ...preview.data.backup, kidIds: chosen.map((p) => p.backupId) },
       { onSuccess: () => preview.reset() },
     );
   };

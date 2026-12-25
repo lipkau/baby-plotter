@@ -1,7 +1,7 @@
-import type { Backup, BackupKid, BackupKidPlan, EntryInput, RestoreResult } from "../shared/types.ts";
+import type { Backup, BackupKid, BackupKidPlan, EntryInput, RestoreRequest, RestoreResult } from "../shared/types.ts";
 import { canEdit, requireEdit, type Viewer } from "./access.ts";
 import { type Db, transaction } from "./db.ts";
-import type { Repo, StoredKid } from "./repo.ts";
+import { PALETTE_SIZE, type Repo, type StoredKid } from "./repo.ts";
 
 interface KidPlan {
   kid: BackupKid;
@@ -39,16 +39,45 @@ function compareEntries(saved: EntryInput[], current: EntryInput[]) {
   return { toAdd, conflicts: missing.length - toAdd.length };
 }
 
+function groupBy<K, T>(items: T[], key: (item: T) => K) {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const group = groups.get(key(item));
+    if (group) group.push(item);
+    else groups.set(key(item), [item]);
+  }
+  return groups;
+}
+
+const kidKey = (k: BackupKid | StoredKid) => JSON.stringify([k.birthDate, k.name.toLowerCase()]);
+
+/** Finds the current kid for each kid of the backup, by the backup's ids. */
+function matchKids(saved: BackupKid[], current: StoredKid[]) {
+  // Not by id alone: another install numbers its kids differently, and SQLite reuses the ids of deleted kids.
+  const unclaimed = groupBy(current, kidKey);
+  const matches = new Map<number, StoredKid>();
+  // Two parents may each have recorded the same kid. The id then tells the two records apart.
+  for (const sameId of [true, false]) {
+    for (const kid of saved) {
+      const candidates = unclaimed.get(kidKey(kid));
+      if (!candidates || matches.has(kid.id)) continue;
+      const index = candidates.findIndex((k) => !sameId || k.id === kid.id);
+      if (index >= 0) matches.set(kid.id, candidates.splice(index, 1)[0]);
+    }
+  }
+  return matches;
+}
+
 function planRestore(repo: Repo, backup: Backup): KidPlan[] {
-  const unclaimed = repo.listKids();
+  const matches = matchKids(backup.kids, repo.listKids());
+  const entries = groupBy(backup.entries, (e) => e.kidId);
   return backup.kids.map((kid) => {
-    // Not by id: another install numbers its kids differently, and SQLite reuses the ids of deleted kids.
-    const index = unclaimed.findIndex(
-      (k) => k.birthDate === kid.birthDate && k.name.toLowerCase() === kid.name.toLowerCase(),
-    );
-    const existing = index < 0 ? null : unclaimed.splice(index, 1)[0];
-    const saved = backup.entries.filter((e) => e.kidId === kid.id);
-    return { kid, existing, ...compareEntries(saved, existing ? repo.listEntries(existing.id) : []) };
+    const existing = matches.get(kid.id) ?? null;
+    return {
+      kid,
+      existing,
+      ...compareEntries(entries.get(kid.id) ?? [], existing ? repo.listEntries(existing.id) : []),
+    };
   });
 }
 
@@ -62,14 +91,22 @@ export const previewRestore = (repo: Repo, backup: Backup, viewer: Viewer): Back
   }));
 
 /** Adds what the backup has and the database lacks. It never changes or deletes a record. */
-export function restoreBackup(db: Db, repo: Repo, backup: Backup, viewer: Viewer): RestoreResult {
+export function restoreBackup(db: Db, repo: Repo, backup: RestoreRequest, viewer: Viewer): RestoreResult {
+  const chosen = new Set(backup.kidIds ?? backup.kids.map((k) => k.id));
   return transaction(db, () => {
+    const usedColors = new Set(repo.listKids().map((k) => k.color));
     const result: RestoreResult = { kidsCreated: 0, entriesCreated: 0, conflicts: 0 };
     for (const { kid, existing, toAdd, conflicts } of planRestore(repo, backup)) {
-      if (existing) requireEdit(viewer, existing);
-      const colorTaken = !existing && repo.listKids().some((k) => k.color === kid.color);
-      const target = existing ?? repo.createKid({ ...kid, color: colorTaken ? undefined : kid.color }, viewer.userId);
-      if (!existing) result.kidsCreated++;
+      if (!chosen.has(kid.id)) continue;
+      let target = existing;
+      if (target) {
+        requireEdit(viewer, target);
+      } else {
+        const pickFree = usedColors.has(kid.color) && usedColors.size < PALETTE_SIZE;
+        target = repo.createKid({ ...kid, color: pickFree ? undefined : kid.color }, viewer.userId);
+        usedColors.add(target.color);
+        result.kidsCreated++;
+      }
       for (const entry of toAdd) repo.createEntry({ ...entry, kidId: target.id });
       result.entriesCreated += toAdd.length;
       result.conflicts += conflicts;
