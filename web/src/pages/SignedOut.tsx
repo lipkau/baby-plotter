@@ -1,8 +1,10 @@
 import { scaleLinear } from "d3-scale";
 import { area, curveMonotoneX, line } from "d3-shape";
+import { useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
 import { Wordmark } from "../components/Wordmark.tsx";
 import { normalQuantile, percentileCurve } from "../growth/reference.ts";
+import { expireDraft } from "../lib/draft.ts";
 import { kidColor } from "../lib/palette.ts";
 
 /** Matches the error codes the server's /auth routes redirect with. */
@@ -16,6 +18,7 @@ const PROBLEMS: Record<string, string> = {
 export function SignedOut() {
   const [location] = useLocation();
   const search = useSearch();
+  useEffect(expireDraft, []);
   const error = new URLSearchParams(search).get("error");
   const afterSignOut = location === "/signed-out" && !error;
   const returnTo = location === "/signed-out" ? "/" : `${location}${search ? `?${search}` : ""}`;
