@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import type { Me } from "../../shared/types.ts";
 import { useEntries, useKids, useMe } from "./api.ts";
@@ -8,6 +8,7 @@ import { KidForm } from "./components/KidForm.tsx";
 import { Dialog, Icon, KidDot } from "./components/ui.tsx";
 import { Wordmark } from "./components/Wordmark.tsx";
 import { DialogContext, type DialogState } from "./dialogs.tsx";
+import { discardDrafts, takeDraft } from "./lib/draft.ts";
 import { kidColor } from "./lib/palette.ts";
 import { KidPage } from "./pages/KidPage.tsx";
 import { Overview } from "./pages/Overview.tsx";
@@ -27,7 +28,8 @@ export function App() {
     );
   }
   if (me.data === null) return <SignedOut />;
-  return <SignedInApp me={me.data} />;
+  // The key closes forms when someone else signed in from another tab.
+  return <SignedInApp key={me.data.user?.id} me={me.data} />;
 }
 
 type LoadQuery = Pick<UseQueryResult, "data" | "error" | "isFetching" | "refetch">;
@@ -71,6 +73,20 @@ function SignedInApp({ me }: { me: Me }) {
   // On the page of a kid you can't edit, a measurement would end up with another kid.
   const canAddEntry = pageKid ? pageKid.canEdit : kidList.some((k) => k.canEdit);
 
+  const loaded = kids.data !== undefined && entries.data !== undefined;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a draft is taken once, when there is data to show it with.
+  useEffect(() => {
+    if (!loaded) return;
+    const draft = takeDraft(me.user?.id);
+    if (!draft) return;
+    const entry = entries.data?.find((e) => e.id === draft.entryId);
+    // Someone else may have deleted the measurement or taken over the kid in the meantime.
+    if (draft.entryId !== undefined && !entry) return;
+    if (!kidList.some((k) => k.id === draft.kidId && k.canEdit)) return;
+    setDialog({ kind: "entry", entry, draft });
+  }, [loaded]);
+
   return (
     <DialogContext.Provider value={setDialog}>
       <a className="skip-link" href="#main">
@@ -104,7 +120,7 @@ function SignedInApp({ me }: { me: Me }) {
         )}
         {me.user && (
           // A plain form post: works without JavaScript and is not triggerable cross-site (SameSite=Lax).
-          <form method="post" action="/auth/logout" className="account">
+          <form method="post" action="/auth/logout" className="account" onSubmit={discardDrafts}>
             <span className="account-name" title={me.user.email ?? undefined}>
               {me.user.name}
             </span>
@@ -156,7 +172,7 @@ function SignedInApp({ me }: { me: Me }) {
         wide
       >
         {dialog?.kind === "entry" && (
-          <EntryForm kids={kidList} entries={entries.data ?? []} initial={dialog} onDone={close} />
+          <EntryForm userId={me.user?.id} kids={kidList} entries={entries.data ?? []} initial={dialog} onDone={close} />
         )}
       </Dialog>
       <Dialog
