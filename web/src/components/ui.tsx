@@ -44,26 +44,53 @@ export function Dialog(props: {
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const edited = useRef(false);
+  const pressedBackdrop = useRef(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    edited.current = false;
     if (props.open && !el.open) el.showModal();
     if (!props.open && el.open) el.close();
   }, [props.open]);
+  // A stray tap beside the form or the phone's back gesture must not throw away what was typed.
+  const mayClose = () => !edited.current || confirm("Close without saving? Your changes will be lost.");
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape already closes a native dialog; the click only handles the backdrop.
     <dialog
       ref={ref}
       className={props.wide ? "dialog dialog-wide" : "dialog"}
-      onClose={props.onClose}
-      onClick={(e) => e.target === ref.current && props.onClose()}
+      onInput={() => {
+        edited.current = true;
+      }}
+      onCancel={(e) => {
+        if (!e.cancelable) return;
+        e.preventDefault();
+        if (mayClose()) props.onClose();
+      }}
+      onClose={() => {
+        if (!props.open) return;
+        // Browsers let a repeated Escape or back gesture skip the cancel event, so ask here as well.
+        if (mayClose()) props.onClose();
+        else ref.current?.showModal();
+      }}
+      onPointerDown={(e) => {
+        pressedBackdrop.current = e.target === ref.current;
+      }}
+      // Selecting text and letting go outside the form is a click on the dialog too.
+      onClick={(e) => e.target === ref.current && pressedBackdrop.current && mayClose() && props.onClose()}
       aria-labelledby="dialog-title"
     >
       {props.open && (
         <div className="dialog-body">
           <header className="dialog-header">
             <h2 id="dialog-title">{props.title}</h2>
-            <button type="button" className="icon-button" aria-label="Close" onClick={props.onClose}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close"
+              onClick={() => mayClose() && props.onClose()}
+            >
               <Icon name="close" />
             </button>
           </header>
