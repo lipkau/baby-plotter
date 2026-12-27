@@ -24,6 +24,15 @@ const TTL_MS = 15 * 60_000;
 // A device may be shared, so the draft lives in this tab only (sessionStorage), only while its author
 // is signed out, and only its author gets it back.
 
+/** A browser may refuse storage. That loses the draft, but must not take the page down with it. */
+function attempt<T>(action: () => T): T | null {
+  try {
+    return action();
+  } catch {
+    return null;
+  }
+}
+
 /** Someone chose to sign out in another tab, so what is open here is not kept when the session ends. */
 let signedOutOnPurpose = false;
 const signOuts = new BroadcastChannel("baby-plotter:sign-out");
@@ -38,14 +47,15 @@ export function discardDrafts() {
   signOuts.postMessage(null);
 }
 
-export const clearDraft = () => sessionStorage.removeItem(KEY);
+export const clearDraft = () => attempt(() => sessionStorage.removeItem(KEY));
 
 export function keepDraft(userId: number, draft: EntryDraft) {
   if (signedOutOnPurpose) return;
-  sessionStorage.setItem(KEY, JSON.stringify({ userId, expires: Date.now() + TTL_MS, draft } satisfies StoredDraft));
+  const stored: StoredDraft = { userId, expires: Date.now() + TTL_MS, draft };
+  attempt(() => sessionStorage.setItem(KEY, JSON.stringify(stored)));
 }
 
-const read = () => JSON.parse(sessionStorage.getItem(KEY) ?? "null") as StoredDraft | null;
+const read = () => attempt(() => JSON.parse(sessionStorage.getItem(KEY) ?? "null") as StoredDraft | null);
 
 /** Hands over the draft of the user who just signed in, and forgets it, whoever it belongs to. */
 export function takeDraft(userId: number | undefined): EntryDraft | null {

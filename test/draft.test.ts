@@ -62,6 +62,17 @@ describe("measurement draft", () => {
     expect(sessionStorage).toHaveLength(0);
   });
 
+  it("is lost without an error when the browser refuses storage", () => {
+    const refuse = () => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    };
+    vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse, removeItem: refuse });
+    keepDraft(1, draft);
+    expireDraft()();
+    expect(takeDraft(1)).toBeNull();
+    discardDrafts();
+  });
+
   it("is dropped, and not kept later, after signing out in another tab", async () => {
     keepDraft(1, draft);
     const otherTab = new BroadcastChannel("baby-plotter:sign-out");
