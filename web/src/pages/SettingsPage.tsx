@@ -13,6 +13,7 @@ import { SOURCES } from "../growth/reference.ts";
 import { formatDate, formatGestationalAge, gestationalAgeDays } from "../lib/age.ts";
 import { ownerNames } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
+import { preselectKids } from "../lib/preselect.ts";
 
 export function SettingsPage({ kids }: { kids: Kid[] }) {
   const openDialog = useOpenDialog();
@@ -132,12 +133,10 @@ function BabyBuddyImport({ kids }: { kids: Kid[] }) {
       const p = await previewBabyBuddy(url, token);
       setPreview(p);
       setUnit(p.weightUnit);
+      const suggested = preselectKids(p.children, kids);
       setMappings(
         Object.fromEntries(
-          p.children.map((c) => {
-            const match = kids.find((k) => k.name.toLowerCase() === c.name.split(" ")[0].toLowerCase());
-            return [c.id, { target: match ? match.id : "new", sex: "", dueDate: "", include: true }];
-          }),
+          p.children.map((c) => [c.id, { target: suggested.get(c.id) ?? "new", sex: "", dueDate: "", include: true }]),
         ),
       );
     } catch (err) {
@@ -178,7 +177,7 @@ function BabyBuddyImport({ kids }: { kids: Kid[] }) {
     run.mutate(req, {
       onSuccess: (r) => {
         setResult(r);
-        // Reconnect to import again: new kids then match by name instead of being created twice.
+        // Reconnect to import again: new kids are then recognised instead of being created twice.
         setPreview(null);
       },
     });
@@ -278,7 +277,7 @@ function BabyBuddyImport({ kids }: { kids: Kid[] }) {
                         <option value="new">Create a new kid</option>
                         {kids.map((k) => (
                           <option key={k.id} value={k.id}>
-                            Add to {k.name}
+                            Add to {k.name}, born {formatDate(k.birthDate)}
                           </option>
                         ))}
                       </select>

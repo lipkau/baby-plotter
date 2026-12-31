@@ -186,8 +186,9 @@ by authentik".
 ## Import from Baby Buddy
 
 **Settings → Import from Baby Buddy** asks for your Baby Buddy address and API key (Baby Buddy user menu → API key).
-It lists the children it finds; for each one you either create a new kid or add to an existing one. Baby Buddy does not
-store a child's sex or due date, so you enter those here.
+It lists the children it finds; for each one you either create a new kid or add to an existing one.
+It suggests an existing kid by birth date and name, and never the same kid for two children; check the choice.
+Baby Buddy does not store a child's sex or due date, so you enter those here.
 
 - Weight, height and head circumference recorded on the same day become one entry.
 - The first tag of a measurement becomes its event, so a Baby Buddy tag `U4` shows up as `U4`.
