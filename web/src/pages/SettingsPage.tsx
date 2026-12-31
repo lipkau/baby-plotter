@@ -7,11 +7,12 @@ import type {
   Sex,
 } from "../../../shared/types.ts";
 import { previewBabyBuddy, RequestError, useImportBabyBuddy, useMe } from "../api.ts";
+import { RestoreBackup } from "../components/RestoreBackup.tsx";
 import { Field, Icon, KidDot, Segmented } from "../components/ui.tsx";
 import { useOpenDialog } from "../dialogs.tsx";
 import { SOURCES } from "../growth/reference.ts";
 import { formatDate, formatGestationalAge, gestationalAgeDays } from "../lib/age.ts";
-import { ownerNames } from "../lib/format.ts";
+import { ownerNames, plural } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
 
 export function SettingsPage({ kids }: { kids: Kid[] }) {
@@ -78,6 +79,7 @@ export function SettingsPage({ kids }: { kids: Kid[] }) {
           <Icon name="download" />
           Download backup
         </a>
+        <RestoreBackup hasAccounts={hasAccounts} />
       </section>
 
       <section className="settings-section">
@@ -97,8 +99,6 @@ export function SettingsPage({ kids }: { kids: Kid[] }) {
     </>
   );
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function importSummary(r: BabyBuddyImportResult): string {
   const parts = [`Imported ${plural(r.entriesCreated, "new entry", "new entries")}`];

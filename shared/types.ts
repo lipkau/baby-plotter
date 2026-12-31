@@ -69,6 +69,39 @@ export interface BabyBuddyImportResult {
   valuesSkipped: number;
 }
 
+export type BackupKid = KidInput & { id: number; color: number };
+
+/** What GET /api/export returns and the restore reads. */
+export interface Backup {
+  version: 1;
+  exportedAt: string;
+  kids: BackupKid[];
+  /** kidId refers to the ids in this file, not to those in the database. */
+  entries: EntryInput[];
+}
+
+/** The whole backup, so that kids are matched as in the preview, and which of its kids to restore. */
+export interface RestoreRequest extends Backup {
+  /** Leave it out to restore all. */
+  kidIds?: number[];
+}
+
+/** What restoring one kid of a backup would do. */
+export interface BackupKidPlan {
+  backupId: number;
+  isNew: boolean;
+  canEdit: boolean;
+  entriesToAdd: number;
+  /** Measurements that stay out because that day now holds different ones. */
+  conflicts: number;
+}
+
+export interface RestoreResult {
+  kidsCreated: number;
+  entriesCreated: number;
+  conflicts: number;
+}
+
 export type AuthMode = "none" | "basic" | "oidc";
 
 /** GET /api/me. In OIDC mode a missing session is a 401 instead. */
