@@ -1,8 +1,9 @@
-import { type FormEvent, useId, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Entry, Kid, Metric } from "../../../shared/types.ts";
-import { formError, RequestError, useDeleteEntry, useSaveEntry } from "../api.ts";
+import { formError, isSignedOut, RequestError, useDeleteEntry, useSaveEntry } from "../api.ts";
 import { formatPercentile, REFERENCE_SETS, type ReferenceSetId, score } from "../growth/reference.ts";
 import { ageDays, formatAgeOn, isPreterm, todayIso } from "../lib/age.ts";
+import { type EntryDraft, keepDraft } from "../lib/draft.ts";
 import { formatNumber, isGrams, METRIC_INFO, METRICS, parseDecimal, parseWeightKg } from "../lib/format.ts";
 import { kidColor } from "../lib/palette.ts";
 import { useSetting } from "../lib/settings.ts";
@@ -13,27 +14,43 @@ const U_EXAMS = ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U7a", "U8", "U9", "U
 const FIELDS = ["date", "event", "note", ...METRICS.map((m) => METRIC_INFO[m].field)];
 
 interface Props {
+  /** Unset when the app runs without user accounts. */
+  userId?: number;
   kids: Kid[];
   entries: Entry[];
-  initial: { kidId?: number; entry?: Entry };
+  initial: { kidId?: number; entry?: Entry; draft?: EntryDraft };
   onDone: () => void;
 }
 
-export function EntryForm({ kids, entries, initial, onDone }: Props) {
+export function EntryForm({ userId, kids, entries, initial, onDone }: Props) {
   const id = useId();
   const editing = initial.entry;
   const editable = kids.filter((k) => k.canEdit);
-  const [kidId, setKidId] = useState(editing?.kidId ?? initial.kidId ?? editable[0]?.id);
-  const [date, setDate] = useState(editing?.date ?? todayIso());
-  const [event, setEvent] = useState(editing?.event ?? "");
-  const [note, setNote] = useState(editing?.note ?? "");
-  const [values, setValues] = useState<Record<Metric, string>>({
-    weight: editing?.weightKg != null ? String(editing.weightKg) : "",
-    length: editing?.lengthCm != null ? String(editing.lengthCm) : "",
-    head: editing?.headCm != null ? String(editing.headCm) : "",
-  });
+  const [start] = useState<EntryDraft>(
+    () =>
+      initial.draft ?? {
+        entryId: editing?.id,
+        kidId: editing?.kidId ?? initial.kidId ?? editable[0]?.id,
+        date: editing?.date ?? todayIso(),
+        event: editing?.event ?? "",
+        note: editing?.note ?? "",
+        values: {
+          weight: editing?.weightKg != null ? String(editing.weightKg) : "",
+          length: editing?.lengthCm != null ? String(editing.lengthCm) : "",
+          head: editing?.headCm != null ? String(editing.headCm) : "",
+        },
+      },
+  );
+  const [kidId, setKidId] = useState(start.kidId);
+  const [date, setDate] = useState(start.date);
+  const [event, setEvent] = useState(start.event);
+  const [note, setNote] = useState(start.note);
+  const [values, setValues] = useState(start.values);
   const [set] = useSetting<ReferenceSetId>("reference", "who", ["who", "de"]);
-  const save = useSaveEntry();
+  const saved = useRef(false);
+  const save = useSaveEntry(() => {
+    saved.current = true;
+  });
   const remove = useDeleteEntry();
   const [unparsed, setUnparsed] = useState<Partial<Record<string, string>>>({});
   const issues = { ...(save.error instanceof RequestError ? save.error.issues : {}), ...unparsed };
@@ -45,6 +62,13 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
     length: parseDecimal(values.length),
     head: parseDecimal(values.head),
   };
+
+  // The signed-out page replaces the form when the session ends. Closing the form never keeps anything.
+  useEffect(() => () => {
+    if (userId === undefined || saved.current || !isSignedOut()) return;
+    const draft: EntryDraft = { entryId: editing?.id, kidId, date, event, note, values };
+    if (initial.draft || JSON.stringify(draft) !== JSON.stringify(start)) keepDraft(userId, draft);
+  });
 
   const eventOptions = useMemo(() => {
     const used = entries.map((e) => e.event).filter((e): e is string => !!e);
@@ -103,6 +127,11 @@ export function EntryForm({ kids, entries, initial, onDone }: Props) {
 
   return (
     <form className="form" onSubmit={submit} noValidate>
+      {initial.draft && (
+        <p className="notice" role="status">
+          You were signed out before this was saved. Check the values and save them.
+        </p>
+      )}
       {kids.length > 1 && (
         <fieldset className="field">
           <legend>Kid</legend>

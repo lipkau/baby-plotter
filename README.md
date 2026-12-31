@@ -140,6 +140,9 @@ You stay signed in until you haven't used the app for `SESSION_DAYS`.
 While you use it, the app asks the provider every hour, with a refresh token, whether your account is still active, and updates your name and groups.
 If the provider can't be reached, a session lasts a day from the last check.
 
+If the session ends while you're typing a measurement, the form comes back with your values when you sign in again in the same browser tab.
+The tab keeps them for up to 15 minutes, only for you, and forgets them when you choose **Sign out**.
+
 - Without the `offline_access` scope the app gets no refresh token, and a session ends `SESSION_DAYS` after the sign-in.
 - authentik's **Refresh Token validity** is 30 days by default. Raise it if you set `SESSION_DAYS` higher.
 - Deactivating someone's authentik account signs them out within an hour.

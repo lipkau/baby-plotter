@@ -35,6 +35,9 @@ export const useMe = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Whether the session ended. False until the first answer. */
+export const isSignedOut = () => queryClient.getQueryData<MeState>(ME_KEY) === null;
+
 export class RequestError extends Error {
   readonly issues: Record<string, string>;
   constructor(body: ApiError) {
@@ -98,12 +101,16 @@ export function useDeleteKid() {
   return useMutation({ mutationFn: (id: number) => request<void>("DELETE", `/kids/${id}`), onSuccess });
 }
 
-export function useSaveEntry() {
-  const onSuccess = useInvalidate();
+/** onSaved runs as soon as the entry is stored, before everything is loaded again. */
+export function useSaveEntry(onSaved: () => void) {
+  const invalidate = useInvalidate();
   return useMutation({
     mutationFn: ({ id, ...entry }: EntryInput & { id?: number }) =>
       id ? request<Entry>("PUT", `/entries/${id}`, entry) : request<Entry>("POST", "/entries", entry),
-    onSuccess,
+    onSuccess: () => {
+      onSaved();
+      return invalidate();
+    },
   });
 }
 
