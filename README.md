@@ -192,7 +192,9 @@ store a child's sex or due date, so you enter those here.
 - Weight, height and head circumference recorded on the same day become one entry.
 - The first tag of a measurement becomes its event, so a Baby Buddy tag `U4` shows up as `U4`.
 - Baby Buddy stores numbers without units. The importer guesses grams or kilograms from the values; check the choice.
-- Values that already exist are left alone, so you can run the import again after recording more in Baby Buddy.
+- If a day already has a value for a measurement, in any of its entries, that value stays and Baby Buddy's is skipped.
+  You can therefore run the import again after recording more in Baby Buddy.
+- Values you deleted in Baby Plotter, or moved to another date, come back on their Baby Buddy date.
 
 The import runs on the server, so the Baby Buddy address must be reachable from the container.
 

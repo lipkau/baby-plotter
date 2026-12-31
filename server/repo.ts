@@ -70,7 +70,7 @@ export function createRepo(db: Db) {
     listEntries: db.prepare("SELECT * FROM entries ORDER BY date, id"),
     listKidEntries: db.prepare("SELECT * FROM entries WHERE kid_id = ? ORDER BY date, id"),
     getEntry: db.prepare("SELECT * FROM entries WHERE id = ?"),
-    findEntry: db.prepare("SELECT * FROM entries WHERE kid_id = ? AND date = ? ORDER BY id LIMIT 1"),
+    listEntriesOn: db.prepare("SELECT * FROM entries WHERE kid_id = ? AND date = ? ORDER BY id"),
     insertEntry: db.prepare(
       `INSERT INTO entries (kid_id, date, event, weight_kg, length_cm, head_cm, note)
        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
@@ -126,10 +126,8 @@ export function createRepo(db: Db) {
       const row = q.getEntry.get(id) as EntryRow | undefined;
       return row ? toEntry(row) : null;
     },
-    findEntryOn: (kidId: number, date: string) => {
-      const row = q.findEntry.get(kidId, date) as EntryRow | undefined;
-      return row ? toEntry(row) : null;
-    },
+    listEntriesOn: (kidId: number, date: string) =>
+      (q.listEntriesOn.all(kidId, date) as unknown as EntryRow[]).map(toEntry),
     createEntry: (e: EntryInput) => toEntry(q.insertEntry.get(...entryParams(e)) as unknown as EntryRow),
     updateEntry: (id: number, e: EntryInput) => {
       const row = q.updateEntry.get(...entryParams(e), id) as EntryRow | undefined;
